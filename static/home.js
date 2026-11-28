@@ -172,9 +172,23 @@ function liveAge() {
   return secondsBetween(d.db_now, d.flow_time) + (Date.now() - state.liveAt) / 1000;
 }
 
+// "Goed moment": the battery is (nearly) full and power still goes to the grid, so a machine or the
+// car started now runs on own solar. From 2027 a kWh used at home saves about 12x what it earns
+// exported. Live readings only; the thresholds keep it from flickering on a passing cloud edge.
+export const HINT_SOC = 95, HINT_EXPORT_W = 500;
+function renderHint(d) {
+  const el = $("[data-hint]");
+  if (!el) return;
+  const exp = d && isNum(d.grid_w) ? -d.grid_w : null;
+  const on = !state.cached && isNum(d?.soc) && d.soc >= HINT_SOC && isNum(exp) && exp >= HINT_EXPORT_W;
+  el.hidden = !on;
+  if (on) el.innerHTML = `☀︎ <b>Goed moment</b>: de batterij is vol en er gaat ${plain(power(exp))} naar het net. Wasmachine, vaatwasser of de auto draaien nu op eigen zon.`;
+}
+
 export function renderLive() {
   const d = state.live?.data || null;
   const today = todayData() || null;
+  renderHint(d);
   $$("[data-flow] > svg").forEach((svg) => renderFlow(svg, d, today));
 
   const plugs = $("#plugs");
