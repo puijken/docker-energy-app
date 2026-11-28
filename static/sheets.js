@@ -276,7 +276,7 @@ const SHEETS = {
       ["Vaste kosten", t ? `${eur(t.fixed_eur)} per dag` : "—"],
       ["Niet meegeteld", "terugleverkosten: tot 2027 een vast bedrag per dag dat pas bij de jaarafrekening vastligt"],
       ["Periode", TODAY_PERIOD],
-      ["Bron", "meterstanden en de contractprijzen uit DSMR-reader"],
+      ["Bron", "meterstanden en je contractprijzen"],
     ]) + link("money", "Energierekening in Grafana") };
   },
   bespaard() {
@@ -342,7 +342,7 @@ const SHEETS = {
       ["Totaal", isNum(c.net_eur) ? `${eur(c.net_eur)}${c.days ? ` · ${eur(c.net_eur / c.days)} per dag` : ""}` : "—"],
       elec && c.days && ["Zon en verbruik", `${kwh0(c.generated_kwh)} opgewekt, ${kwh0(c.consumption_kwh)} verbruikt, ${isNum(c.self_sufficiency) ? fmt[0].format(c.self_sufficiency * 100) + " %" : "—"} zelfvoorzienend`],
       ["Berekening", "dezelfde dagrekening als op Geld en in Grafana: per dag met het contract dat toen gold. Gas komt van het gascontract van die dag (in 2022 liepen stroom en gas apart)."],
-      ["Bron", "contracten uit DSMR-reader, meterstanden"],
+      ["Bron", "je contracten (tariefbladen), meterstanden"],
     ]) + link("money", "Geld in Grafana") };
   },
   gmaand() { return moneySheet("month", "Energierekening deze maand"); },
@@ -380,7 +380,7 @@ const SHEETS = {
       ["Wat", "De rekening per maand; grijze lijn: vorig jaar."],
       ["Berekening", "stroomkosten − terugleververgoeding + gaskosten + vaste kosten, met het contract dat toen gold en salderen per afrekenperiode. Terugleverkosten tellen nog niet mee."],
       ["Dit jaar", h ? `${eur0(h.totals?.net_eur)} tot nu; vorig jaar tot dezelfde dag ${eur0(h.ly_totals?.net_eur)}` : "—"],
-      ["Bron", "meterstanden en de contractprijzen uit DSMR-reader"],
+      ["Bron", "meterstanden en je contractprijzen"],
     ]) + link("money", "Geld in Grafana") };
   },
   hopgewekt() { return histSheet("Opgewekt", "generated_kwh", "kWh", "Wat de zonnepanelen opwekten.", "som van de opbrengst per dag: tot 13-11-2026 de teller van de omvormer, sindsdien het zonvermogen van de thuisbatterij, opgeteld", "omvormer / thuisbatterij"); },
@@ -388,7 +388,7 @@ const SHEETS = {
   hzelfv() { return histSheet("Zelfvoorzienend", "self_sufficiency", "%", "Deel van je verbruik dat uit eigen zon kwam, direct of via de batterij.", "eigen verbruik ÷ verbruik over de hele periode (niet het gemiddelde van de dagen)", "slimme meter en omvormer / thuisbatterij"); },
   hbenut() { return histSheet("Zelf benut", "self_consumption", "%", "Deel van de opgewekte zon dat niet naar het net ging.", "(opgewekt − teruggeleverd) ÷ opgewekt over de hele periode", "slimme meter en omvormer / thuisbatterij"); },
   hnet() { return histSheet("Afgenomen · teruggeleverd", "import_kwh", "kWh", "Stroom van en naar het net.", "standen van de slimme meter, normaal- en daltarief samen", "slimme meter", "export_kwh"); },
-  hrekening() { return histSheet("Energierekening", "net_eur", "€", "Wat deze periode kostte volgens je energiecontracten.", "stroomkosten − terugleververgoeding + gaskosten + vaste kosten, met de prijzen van het contract dat toen gold en salderen per afrekenperiode (tot en met 2026). Terugleverkosten tellen nog niet mee.", "meterstanden en de contractprijzen uit DSMR-reader", undefined, [["Contract", "het contract dat toen gold; terugleverkosten tellen nog niet mee"]]); },
+  hrekening() { return histSheet("Energierekening", "net_eur", "€", "Wat deze periode kostte volgens je energiecontracten.", "stroomkosten − terugleververgoeding + gaskosten + vaste kosten, met de prijzen van het contract dat toen gold en salderen per afrekenperiode (tot en met 2026). Terugleverkosten tellen nog niet mee.", "meterstanden en je contractprijzen", undefined, [["Contract", "het contract dat toen gold; terugleverkosten tellen nog niet mee"]]); },
   hgas() { return histSheet("Gas", "gas_m3", "m³", "", "standen van de gasmeter per dag", "gasmeter via de slimme meter"); },
   hsoc() {
     const s = state.hist.data?.soc;
@@ -560,7 +560,7 @@ function moneySheet(k, title) {
     ["Berekening", "met de prijzen van het contract dat toen gold; tot en met 2026 wordt teruglevering verrekend tegen de stroomprijs (salderen per afrekenperiode)"],
     ["Niet meegeteld", "terugleverkosten: tot 2027 een vast bedrag per dag dat pas bij de jaarafrekening vastligt"],
     ["Periode", k === "month" ? "deze maand, de 1e – nu" : "dit jaar, 1 januari – nu"],
-    ["Bron", "meterstanden en de contractprijzen uit DSMR-reader"],
+    ["Bron", "meterstanden en je contractprijzen"],
   ]) + link("money", "Geld in Grafana") };
 }
 

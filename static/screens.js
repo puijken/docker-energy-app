@@ -121,7 +121,7 @@ const nowIso = () => new Date().toISOString();
 
 // upload_status.detail is English (energy-monitor is a public image; the jobs print their own log
 // line): "8 session(s)", "2026-11-27: 6741.186 m3", "energy_prices: 3 contract(s) synced from
-// DSMR-reader", "telegram-week: sent week of 2026-11-23". Said here in Dutch with the app's number
+// contracts.toml", "telegram-week: sent week of 2026-11-23". Said here in Dutch with the app's number
 // format; anything else as is.
 function uploadDetail(t) {
   let m = /(\d+) contract\(s\) synced/.exec(t);
