@@ -10,7 +10,7 @@ import { histChart, MONTHS, todayIso } from "./history.js";
 state.money = null; state.moneyYear = null;
 
 export const eur0 = (x) => eur(x, 0);
-const billSub = (b) => (b && isNum(b.net_eur) ? `stroom ${fmt[0].format((b.import_eur ?? 0) - (b.export_eur ?? 0))} · gas ${fmt[0].format(b.gas_eur ?? 0)} · vast ${fmt[0].format(b.fixed_eur ?? 0)}` : "");
+const billSub = (b) => (b && isNum(b.net_eur) ? `stroom ${fmt[0].format((b.import_eur ?? 0) - (b.export_eur ?? 0) + (b.feedin_cost_eur ?? 0))} · gas ${fmt[0].format(b.gas_eur ?? 0)} · vast ${fmt[0].format(b.fixed_eur ?? 0)}` : "");
 
 export function renderMoney() {
   const m = state.money, sv = m?.savings, b27 = m?.bill_2027;
@@ -37,6 +37,16 @@ export function renderMoney() {
     }
   }
 
+  // until salderen ends "Klaar voor 2027" (this year at the 2027 rules and prices); from then "Salderen
+  // voorbij" (this year against the same days with salderen at the same prices). The date is the
+  // database's (app_money.salderen_ended, SQL 070).
+  const ended = !!m?.salderen_ended, bs = m?.bill_salderen;
+  document.querySelectorAll("[data-g27card]").forEach((n) => { n.hidden = ended; });
+  document.querySelectorAll("[data-gsalcard]").forEach((n) => { n.hidden = !ended; });
+  const sdiff = bs && isNum(bs.real_eur) && isNum(bs.salderen_eur) ? bs.real_eur - bs.salderen_eur : null;
+  setV("gs-real", bs ? eur0(bs.real_eur) : "—");
+  setV("gs-sal", bs && isNum(bs.salderen_eur) ? `≈ ${eur0(bs.salderen_eur)}` : "—");
+  setV("gs-diff", isNum(sdiff) ? `einde salderen ${sdiff >= 0 ? "kost" : "scheelt"} ${eur0(Math.abs(sdiff))}` : "");
   setV("g-27real", b27 ? eur0(b27.real_eur) : "—");
   setV("g-27", b27 ? `≈ ${eur0(b27.net_eur)}` : "—");
   setV("g-27diff", b27 && isNum(b27.net_eur) ? `${b27.net_eur >= b27.real_eur ? "+" : "−"}${eur0(Math.abs(b27.net_eur - b27.real_eur))} onder de regels van 2027` : "");
@@ -276,7 +286,7 @@ const GLOSSARY = [
   ["Volle cycli", "Hoe vaak de batterij in totaal volgeladen werd: twee keer half vol telt als één cyclus."],
   ["Rendement", "Welk deel van wat de batterij in ging er ook weer uit kwam. De rest gaat verloren als warmte bij het omzetten."],
   ["Graaddagen", "Hoe koud het was, zo gerekend dat het past bij hoeveel dit huis stookt. Twee keer zoveel graaddagen betekent ongeveer twee keer zoveel gas voor verwarming."],
-  ["Salderen", "Teruglevering wordt verrekend tegen de stroomprijs, tot de afname op is. Kan tot en met 2026; vanaf 2027 levert teruglevering alleen de terugleververgoeding op."],
+  ["Salderen", "Teruglevering wordt verrekend tegen de stroomprijs, tot de afname op is. Kan tot en met 2026; vanaf 2027 levert teruglevering alleen de terugleververgoeding op, en kost elke teruggeleverde kWh terugleverkosten."],
   ["Terugleverkosten", "Wat de leverancier rekent voor teruggeleverde stroom: per schijf (staffel) of per kWh."],
   ["≈ en “berekend”", "Een getal dat niet gemeten is maar uitgerekend, met een aanname erin, zoals wat de batterij bespaart of de zonverwachting. Al het andere is gemeten."],
   ["Live en vandaag", "Live is de laatste meting, elke paar seconden ververst. Vandaag loopt van 00:00 tot nu."],

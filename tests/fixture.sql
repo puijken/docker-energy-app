@@ -51,7 +51,8 @@ SELECT date_trunc('day', now()) AS day_start,
        1.60::double precision AS gas_eur, 0.41::double precision AS fixed_eur, 2.47::double precision AS net_eur,
        4.4::double precision AS battery_charged_kwh, 2.5::double precision AS battery_discharged_kwh,
        2.3::double precision AS battery_out_kwh, 0.0::double precision AS battery_in_kwh,
-       1.0::double precision AS self_consumption
+       1.0::double precision AS self_consumption,
+       0.0::double precision AS feedin_cost_eur, true AS salderen_ended
 FROM smoke_mode WHERE NOT empty;
 
 CREATE VIEW app_battery_savings_today AS
@@ -128,7 +129,8 @@ SELECT jsonb_build_object(
     'unit', u, 'bucket', b, 'start', s, 'end', e, 'ly_start', ls, 'ly_end', ls + (e - s), 'ly_compare_end', ls + (e - s),
     'running', now() >= s AND now() < e, 'first_day', CASE WHEN NOT m.empty THEN '2020-10-10'::timestamptz END,
     'buckets', CASE WHEN m.empty THEN '[]'::jsonb ELSE (SELECT jsonb_agg(jsonb_build_object('t', t, 'generated_kwh', 4.0, 'consumption_kwh', 15.0,
-                 'import_kwh', 11.0, 'export_kwh', 0.5, 'gas_m3', 3.0, 'net_eur', 6.0, 'degree_days', 9.0) ORDER BY t)
+                 'import_kwh', 11.0, 'export_kwh', 0.5, 'gas_m3', 3.0, 'net_eur', 6.0, 'degree_days', 9.0,
+                 'import_eur', 3.0, 'export_eur', 0.03, 'gas_eur', 2.5, 'fixed_eur', 0.5, 'feedin_cost_eur', 0.02) ORDER BY t)
                  FROM generate_series(s, least(e - ('1 ' || b)::interval, now()), ('1 ' || b)::interval) AS t) END,
     'ly_buckets', CASE WHEN m.empty THEN '[]'::jsonb ELSE (SELECT jsonb_agg(jsonb_build_object('t', t, 'generated_kwh', 3.5, 'consumption_kwh', 14.0,
                  'gas_m3', 2.5, 'net_eur', 5.0) ORDER BY t)
@@ -169,12 +171,19 @@ ELSE jsonb_build_object(
     'savings', jsonb_build_object('today_eur', 0.40, 'month_eur', 1.41, 'total_eur', 1.41, 'days', 3,
                                   'since', '2026-03-02T10:30:00+01:00'::timestamptz, 'filled_at', now() - interval '20 minutes'),
     'bill_month', jsonb_build_object('days', 14, 'net_eur', 120.0, 'import_eur', 50.0, 'export_eur', 6.0, 'gas_eur', 70.0,
-                                     'fixed_eur', 6.0, 'import_kwh', 170.0, 'export_kwh', 20.0, 'gas_m3', 50.0),
+                                     'fixed_eur', 6.0, 'feedin_cost_eur', 0.9, 'import_kwh', 170.0, 'export_kwh', 20.0, 'gas_m3', 50.0),
     'bill_year', jsonb_build_object('days', 318, 'net_eur', 1010.0, 'import_eur', 800.0, 'export_eur', 600.0, 'gas_eur', 650.0,
-                                    'fixed_eur', 160.0, 'import_kwh', 3000.0, 'export_kwh', 3000.0, 'gas_m3', 500.0),
+                                    'fixed_eur', 160.0, 'feedin_cost_eur', 120.0, 'import_kwh', 3000.0, 'export_kwh', 3000.0, 'gas_m3', 500.0),
     'bill_2027', jsonb_build_object('days', 318, 'real_eur', 1010.0, 'import_eur', 900.0, 'export_eur', 30.0, 'gas_eur', 700.0,
                                     'fixed_eur', 160.0, 'net_eur', 1730.5, 'import_kwh', 3000.0, 'export_kwh', 3000.0, 'gas_m3', 500.0,
                                     'p_import', 0.30, 'p_feedin', 0.05, 'p_feedin_cost', 0.04, 'p_gas', 1.40, 'p_fixed', 0.50),
+    'salderen_ended', true,
+    'bill_salderen', jsonb_build_object('days', 318, 'real_eur', 1010.0, 'salderen_eur', 700.0, 'import_kwh', 3000.0,
+        'export_kwh', 2700.0, 'netted_share', 1.0, 'feedin_cost_eur', 120.0, 'export_credit_eur', 180.0,
+        'export_at_import_eur', 730.0, 'band_kwh', 2900.0, 'band_eur_per_day', 1.0,
+        'months', (SELECT jsonb_agg(jsonb_build_object('month', mo, 'days', 28, 'export_kwh', 200.0, 'credit_eur', 13.0,
+                       'cost_eur', 9.0, 'net_eur', 4.0, 'at_import_eur', 54.0, 'real_eur', 90.0, 'salderen_eur', 60.0) ORDER BY mo)
+                   FROM generate_series(date_trunc('year', now()), date_trunc('month', now()), interval '1 month') AS mo)),
     'year_start', date_trunc('year', now()))
 END FROM smoke_mode;
 $f$;

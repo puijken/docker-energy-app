@@ -2,7 +2,7 @@
 
 import { $, clock, esc, eur, fmt, hm, isNum, kwh, num, pct, plain, power, state, todayData, todaySavings, TZ } from "./util.js";
 import { approx, plugLabel, sources, warnings, weekday } from "./home.js";
-import { carChart, carHome, carLy, carNoData, drawHistChart, HIST_CHARTS, histChartBlock, histLabel } from "./history.js";
+import { carChart, carHome, carLy, carNoData, drawHistChart, HIST_CHARTS, histChartBlock, histLabel, periodChart } from "./history.js";
 import { contractKey, contractPrices, dmy, dmyTs, eur0, KIND, monthChart, PLACE, price, socChart, watt,
   yearKwh } from "./screens.js";
 import { chartBlock, dash, dayChart, drawChart, lineLg, maybeFetchBattery, maybeFetchDetail, maybeFetchSolar,
@@ -19,7 +19,7 @@ const FOLD = {
   zon: ["Hoe verdeeld", "Per string", "Normaal"], batterij: ["Waarom verschil", "Lijnen"],
   huis: ["Berekening", "Per uur", "Auto vannacht"], netnu: ["Per uur"], gas: ["Berekening"], plug: ["Per uur"],
   opgewekt: ["Berekening"], verbruik: ["Berekening"], zelfvoorzienend: ["Berekening"], net: ["Berekening"],
-  verwacht: ["Berekening", "Dakvlakken", "Hoe goed"], bespaard: ["Prijzen 2027", "Zonder batterij"],
+  verwacht: ["Berekening", "Dakvlakken", "Hoe goed"], bespaard: ["Prijzen", "Zonder batterij"], gsalderen: ["Rekenwijze", "Let op"],
   beschikbaar: ["Capaciteit"], geladen: ["Berekening"], gbespaard: ["Berekening"],
   gmaanden: ["Berekening"], gmaand: ["Berekening"], gjaar: ["Berekening"],
   hopgewekt: ["Berekening", "Per uur"], hverbruik: ["Berekening", "Per uur"], hzelfv: ["Berekening", "Per uur"],
@@ -271,10 +271,10 @@ const SHEETS = {
     const t = todayData();
     return { title: `Energierekening vandaag · ${eur(t?.net_eur)}`, body: rows([
       ["Wat", "Wat vandaag tot nu kost volgens je energiecontract."],
-      ["Stroom", t ? `${eur(t.import_eur)} afname − ${eur(t.export_eur)} teruglevering` : "—"],
+      ["Stroom", t ? `${eur(t.import_eur)} afname − ${eur(t.export_eur)} teruglevering${t.salderen_ended ? ` + ${eur(t.feedin_cost_eur)} terugleverkosten` : ""}` : "—"],
       ["Gas", eur(t?.gas_eur)],
       ["Vaste kosten", t ? `${eur(t.fixed_eur)} per dag` : "—"],
-      ["Niet meegeteld", "terugleverkosten: tot 2027 een vast bedrag per dag dat pas bij de jaarafrekening vastligt"],
+      !t?.salderen_ended && ["Niet meegeteld", "terugleverkosten: tot 2027 een vast bedrag per dag dat pas bij de jaarafrekening vastligt"],
       ["Periode", TODAY_PERIOD],
       ["Bron", "meterstanden en je contractprijzen"],
     ]) + link("money", "Energierekening in Grafana") };
@@ -283,14 +283,14 @@ const SHEETS = {
     const s = todaySavings();
     if (!s) return { title: "Bespaard door de batterij · —", body: "<p>Nog geen gegevens vandaag, of de dag ligt vóór de installatie van de batterij.</p>" };
     return { title: `Bespaard door de batterij · ≈ ${eur(s.savings_eur)}`, body: rows([
-      ["Wat", "Wat de batterij vandaag scheelt, met de regels van 2027 (geen salderen)."],
+      ["Wat", "Wat de batterij vandaag scheelt, zonder salderen (de regels vanaf 2027)."],
       ["Berekening", `rekening zonder batterij − rekening met batterij = ${eur(s.cost_without_eur)} − ${eur(s.cost_with_eur)}`],
       ["Afname", `${num(s.import_without_kwh, 2)} kWh zonder batterij, ${num(s.import_with_kwh, 2)} kWh echt`],
       ["Teruglevering", `${num(s.export_without_kwh, 2)} kWh zonder batterij, ${num(s.export_with_kwh, 2)} kWh echt`],
-      ["Prijzen 2027", `afname € ${num(s.p_import, 5)}/kWh; teruglevering levert € ${num(s.p_feedin, 4)} op en kost € ${num(s.p_feedin_cost, 5)} terugleverkosten per kWh`],
+      ["Prijzen", `afname € ${num(s.p_import, 5)}/kWh; teruglevering levert € ${num(s.p_feedin, 4)} op en kost € ${num(s.p_feedin_cost, 5)} terugleverkosten per kWh`],
       ["Zonder batterij", "verbruik − de zon zoals een gewone omvormer die had geleverd. Het rendement daarvan is gemeten aan je vorige omvormer (75 % bij weinig zon, 97 % bij veel). Dat is de enige aanname: daarom “berekend” en “≈”."],
       ["Periode", "vandaag tot nu, elke 5 minuten bijgewerkt"],
-      ["Bron", "slimme meter, thuisbatterij, contractprijzen 2027"],
+      ["Bron", "slimme meter, thuisbatterij, contractprijzen"],
     ]) };
   },
   laadniveau() {
@@ -357,14 +357,14 @@ const SHEETS = {
   gbespaard() {
     const sv = state.money?.savings, price = state.config.batteryPriceEur;
     return { title: `Bespaard door de batterij · ≈ ${sv ? eur(sv.total_eur) : "—"}`, body: rows([
-      ["Wat", "Wat de batterij scheelt met de regels van 2027 (geen salderen)."],
-      ["Berekening", "per dag: rekening zonder batterij − rekening met batterij, met de prijzen van 2027; zonder batterij = verbruik − de zon zoals je vorige omvormer die had geleverd (gemeten rendement). Daarom “berekend” en “≈”."],
+      ["Wat", "Wat de batterij scheelt zonder salderen (de regels vanaf 2027)."],
+      ["Berekening", "per dag: rekening zonder batterij − rekening met batterij, zonder salderen: tot en met 2026 met de prijzen van het eerste contract zonder salderen, daarna met die van de dag; zonder batterij = verbruik − de zon zoals je vorige omvormer die had geleverd (gemeten rendement). Daarom “berekend” en “≈”."],
       ["Vandaag", sv ? `≈ ${eur(sv.today_eur)}` : "—"],
       ["Deze maand", sv ? `≈ ${eur(sv.month_eur)}` : "—"],
       ["Sinds installatie", sv ? `≈ ${eur(sv.total_eur)} over ${sv.days} dagen${sv.since ? ` (vanaf ${new Date(sv.since).toLocaleString("nl-NL", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: TZ })})` : ""}` : "—"],
       price && ["Terugverdienen", `tegen ${eur0(price)}, de aanschafprijs`],
       ["Periode", sv?.filled_at ? `vandaag elke 5 min; eerdere dagen elk uur, laatst ${hm(sv.filled_at)}` : "vandaag elke 5 min; eerdere dagen nog niet berekend"],
-      ["Bron", "slimme meter, thuisbatterij, contractprijzen 2027"],
+      ["Bron", "slimme meter, thuisbatterij, contractprijzen"],
     ]) };
   },
   g2027() {
@@ -381,11 +381,40 @@ const SHEETS = {
       ["Bron", "meterstanden en de contractprijzen voor 2027"],
     ]) + link("money", "Geld in Grafana") };
   },
+  gsalderen() {
+    const b = state.money?.bill_salderen, h = state.moneyYear;
+    const d = b && isNum(b.real_eur) && isNum(b.salderen_eur) ? b.real_eur - b.salderen_eur : null;
+    const kwh0 = (x) => (isNum(x) ? `${fmt[0].format(x)} kWh` : "—");
+    const months = b?.months || [];
+    const tbl = months.length ? `<h4 class="sub">Teruglevering per maand</h4><table class="t27"><thead><tr><th></th><th>terug</th><th>netto</th><th>zelf gebruikt</th></tr></thead><tbody>${
+      months.map((m) => `<tr><th scope="row">${new Date(m.month).toLocaleDateString("nl-NL", { month: "short", timeZone: TZ })}</th><td>${kwh0(m.export_kwh)}</td><td>${eur(m.net_eur)}</td><td>${eur0(m.at_import_eur)}</td></tr>`).join("")
+    }</tbody></table>` : "";
+    return { title: `Salderen voorbij · ${isNum(d) ? `${d >= 0 ? "+" : "−"}${eur0(Math.abs(d))}` : "—"}`, body: rows([
+      ["Wat", "Wat het einde van salderen dit jaar kost: je echte rekening tegen dezelfde dagen met salderen, met dezelfde kWh, m³ en prijzen. Alleen de regel verschilt."],
+      ["Echt", b ? `${eur0(b.real_eur)}, zonder salderen; met ${eur(b.feedin_cost_eur)} terugleverkosten` : "—"],
+      ["Met salderen", b ? `≈ ${eur0(b.salderen_eur)}` : "—"],
+      ["Verschil", isNum(d) ? `${d >= 0 ? "het einde van salderen kost" : "het einde van salderen scheelt"} ${eur0(Math.abs(d))} tot nu` : "—"],
+      ["Teruglevering", b ? `${kwh0(b.export_kwh)} teruggeleverd: ${eur(b.export_credit_eur)} vergoeding − ${eur(b.feedin_cost_eur)} terugleverkosten = ${eur((b.export_credit_eur ?? 0) - (b.feedin_cost_eur ?? 0))}; zelf gebruikt was dat ${eur0(b.export_at_import_eur)} waard` : "—"],
+      ["Rekenwijze", b ? `met salderen: teruglevering verrekend tegen de stroomprijs, tot de afname van dit jaar op is (${isNum(b.netted_share) ? fmt[0].format(b.netted_share * 100) : "—"} % van de teruglevering); geen terugleverkosten per kWh, maar het vaste bedrag per dag van het laatste contract met salderen (${isNum(b.band_eur_per_day) ? `${price(b.band_eur_per_day, 2)} per dag, staffel voor ${fmt[0].format(b.band_kwh)} kWh per jaar` : "—"})` : "—"],
+      ["Let op", "met de batterij gaat er minder naar het net, dus ook minder dat salderen nog had opgeleverd"],
+      ["Periode", "1 januari – nu"],
+      ["Bron", "meterstanden en je contractprijzen"],
+    ]) + `<h4 class="sub">Rekening per maand</h4><div class="chart" data-gsalchart></div><p class="legend">${sq("var(--uit)", "echt")}${lineLg("met salderen", "var(--fg)")}</p>` + tbl
+      + link("money", "Geld in Grafana"), after: () => {
+      const box = $("[data-gsalchart]");
+      if (!box) return;
+      box.innerHTML = h && months.length
+        ? periodChart(h, { fmt: (x) => eur(x, 0), rows: months.map((m) => ({ ...m, t: m.month })),
+            bars: [{ label: "echt", color: "var(--uit)", get: (r) => r.real_eur }],
+            mark: { label: "met salderen", get: (r) => r.salderen_eur } }, box.clientWidth)
+        : '<p class="empty">Laden…</p>';
+    } };
+  },
   gmaanden() {
     const h = state.moneyYear;
     return { title: "Energierekening per maand", body: rows([
       ["Wat", "De rekening per maand; grijze lijn: vorig jaar."],
-      ["Berekening", "stroomkosten − terugleververgoeding + gaskosten + vaste kosten, met het contract dat toen gold en salderen per afrekenperiode. Terugleverkosten tellen nog niet mee."],
+      ["Berekening", "stroomkosten − terugleververgoeding + gaskosten + vaste kosten, met het contract dat toen gold; tot en met 2026 met salderen per afrekenperiode en zonder terugleverkosten (een vast bedrag per dag), vanaf 2027 met terugleverkosten per teruggeleverde kWh."],
       ["Dit jaar", h ? `${eur0(h.totals?.net_eur)} tot nu; vorig jaar tot dezelfde dag ${eur0(h.ly_totals?.net_eur)}` : "—"],
       ["Bron", "meterstanden en je contractprijzen"],
     ]) + link("money", "Geld in Grafana") };
@@ -395,7 +424,7 @@ const SHEETS = {
   hzelfv() { return histSheet("Zelfvoorzienend", "self_sufficiency", "%", "Deel van je verbruik dat uit eigen zon kwam, direct of via de batterij.", "eigen verbruik ÷ verbruik over de hele periode (niet het gemiddelde van de dagen)", "slimme meter en omvormer / thuisbatterij"); },
   hbenut() { return histSheet("Zelf benut", "self_consumption", "%", "Deel van de opgewekte zon dat niet naar het net ging.", "(opgewekt − teruggeleverd) ÷ opgewekt over de hele periode", "slimme meter en omvormer / thuisbatterij"); },
   hnet() { return histSheet("Afgenomen · teruggeleverd", "import_kwh", "kWh", "Stroom van en naar het net.", "standen van de slimme meter, normaal- en daltarief samen", "slimme meter", "export_kwh"); },
-  hrekening() { return histSheet("Energierekening", "net_eur", "€", "Wat deze periode kostte volgens je energiecontracten.", "stroomkosten − terugleververgoeding + gaskosten + vaste kosten, met de prijzen van het contract dat toen gold en salderen per afrekenperiode (tot en met 2026). Terugleverkosten tellen nog niet mee.", "meterstanden en je contractprijzen", undefined, [["Contract", "het contract dat toen gold; terugleverkosten tellen nog niet mee"]]); },
+  hrekening() { return histSheet("Energierekening", "net_eur", "€", "Wat deze periode kostte volgens je energiecontracten.", "stroomkosten − terugleververgoeding + gaskosten + vaste kosten, met de prijzen van het contract dat toen gold en salderen per afrekenperiode (tot en met 2026); terugleverkosten tellen mee vanaf 2027, per teruggeleverde kWh.", "meterstanden en je contractprijzen", undefined, [["Contract", "het contract dat toen gold; terugleverkosten tellen mee vanaf 2027"]]); },
   hgas() { return histSheet("Gas", "gas_m3", "m³", "", "standen van de gasmeter per dag", "gasmeter via de slimme meter"); },
   hsoc() {
     const s = state.hist.data?.soc;
@@ -559,13 +588,13 @@ const SHEET_OF_KEY = { generated_kwh: "hopgewekt", consumption_kwh: "hverbruik",
 
 // Sheet for this month's or this year's bill.
 function moneySheet(k, title) {
-  const b = state.money?.[`bill_${k}`];
+  const b = state.money?.[`bill_${k}`], ended = !!state.money?.salderen_ended;
   return { title: `${title} · ${b ? eur(b.net_eur) : "—"}`, body: rows([
-    ["Stroom", b ? `${eur(b.import_eur)} afname (${num(b.import_kwh, 0)} kWh) − ${eur(b.export_eur)} teruglevering (${num(b.export_kwh, 0)} kWh)` : "—"],
+    ["Stroom", b ? `${eur(b.import_eur)} afname (${num(b.import_kwh, 0)} kWh) − ${eur(b.export_eur)} teruglevering (${num(b.export_kwh, 0)} kWh)${ended ? ` + ${eur(b.feedin_cost_eur)} terugleverkosten` : ""}` : "—"],
     ["Gas", b ? `${eur(b.gas_eur)} (${num(b.gas_m3, 0)} m³)` : "—"],
     ["Vaste kosten", b ? `${eur(b.fixed_eur)} over ${b.days} dagen` : "—"],
-    ["Berekening", "met de prijzen van het contract dat toen gold; tot en met 2026 wordt teruglevering verrekend tegen de stroomprijs (salderen per afrekenperiode)"],
-    ["Niet meegeteld", "terugleverkosten: tot 2027 een vast bedrag per dag dat pas bij de jaarafrekening vastligt"],
+    ["Berekening", ended ? "met de prijzen van het contract dat toen gold; zonder salderen: teruglevering levert de terugleververgoeding op, elke teruggeleverde kWh kost terugleverkosten" : "met de prijzen van het contract dat toen gold; tot en met 2026 wordt teruglevering verrekend tegen de stroomprijs (salderen per afrekenperiode)"],
+    !ended && ["Niet meegeteld", "terugleverkosten: tot 2027 een vast bedrag per dag dat pas bij de jaarafrekening vastligt"],
     ["Periode", k === "month" ? "deze maand, de 1e – nu" : "dit jaar, 1 januari – nu"],
     ["Bron", "meterstanden en je contractprijzen"],
   ]) + link("money", "Geld in Grafana") };

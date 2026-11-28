@@ -155,7 +155,7 @@ function slotTicks(h, n, cx, W, H) {
 // period as a grey dashed line with dots; mark: a dark tick per slot (e.g. the total of a stack);
 // line: a series on its own axis at the right (degree days). pct: values are 0-1, axis 0-100 %.
 // absAxis: labels below zero without a minus (export is an amount below the line).
-function periodChart(h, o, width) {
+export function periodChart(h, o, width) {
   const n = slotCount(h), rows = o.rows || h.buckets, f = o.fmt;
   const series = o.bars.map((b) => histSlots(h, rows, h.start, b.get));
   const lyV = o.ly ? histSlots(h, h.ly_buckets, h.ly_start, o.ly.get) : [];
@@ -269,10 +269,11 @@ export const HIST_CHARTS = {
     note: "uit de tellers van de slimme meter: de stand aan het begin van het volgende uur − die aan het begin van dit uur; opgeteld gelijk aan het dagtotaal",
   }),
   hrekening: (h) => (h.bucket === "hour" ? null : {
-    legend: `${sq("var(--uit)", "stroom")}${sq("var(--gas)", "gas")}${sq("var(--deel)", "vaste kosten")}${sq("var(--eigen)", "teruglevering (onder de lijn)")}<span><i class="ln" style="--c:var(--fg)"></i>totaal</span>${dash("totaal vorig jaar")}`,
+    legend: `${sq("var(--uit)", "stroom")}${sq("var(--gas)", "gas")}${sq("var(--deel)", "vaste kosten")}${h.buckets.some((b) => b.feedin_cost_eur > 0) ? sq("var(--warn)", "terugleverkosten") : ""}${sq("var(--eigen)", "teruglevering (onder de lijn)")}<span><i class="ln" style="--c:var(--fg)"></i>totaal</span>${dash("totaal vorig jaar")}`,
     svg: (w) => periodChart(h, { fmt: (x) => eur(x, 2), bars: [
       { label: "stroom", color: "var(--uit)", get: (b) => b.import_eur }, { label: "gas", color: "var(--gas)", get: (b) => b.gas_eur },
-      { label: "vaste kosten", color: "var(--deel)", get: (b) => b.fixed_eur }, { label: "teruglevering", color: "var(--eigen)", neg: true, get: (b) => b.export_eur }],
+      { label: "vaste kosten", color: "var(--deel)", get: (b) => b.fixed_eur }, { label: "terugleverkosten", color: "var(--warn)", get: (b) => b.feedin_cost_eur },
+      { label: "teruglevering", color: "var(--eigen)", neg: true, get: (b) => b.export_eur }],
       mark: { label: "totaal", get: (b) => b.net_eur }, ly: { get: (b) => b.net_eur } }, w),
   }),
   hgas: (h) => (h.bucket === "hour" ? {

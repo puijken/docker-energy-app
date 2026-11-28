@@ -90,7 +90,7 @@
         <h2 id="h-geld">Geld vandaag <em>00:00 – nu</em></h2>
         <div class="kpis">
           <button type="button" class="kpi" data-sheet="rekening"><span class="l">Energierekening</span><span class="val" data-v="rekening">—</span><span class="sub" data-v="rekening-sub"></span></button>
-          <button type="button" class="kpi calc" data-sheet="bespaard"><span class="l">Bespaard door batterij <span class="chip">berekend</span></span><span class="val" data-v="bespaard">—</span><span class="sub">regels van 2027</span></button>
+          <button type="button" class="kpi calc" data-sheet="bespaard"><span class="l">Bespaard door batterij <span class="chip">berekend</span></span><span class="val" data-v="bespaard">—</span><span class="sub">zonder salderen</span></button>
         </div>
       </section>
     </div>
@@ -166,7 +166,7 @@
     </div>
   </main>
 
-  <!-- Geld: the bill this month and year, battery savings, this year under the 2027 rules (app_money, 027). -->
+  <!-- Geld: the bill this month and year, battery savings; until 2027 this year under the 2027 rules, from 2027 this year against the same days with salderen (app_money, 027, 070). -->
   <main class="cols" id="scr-geld" hidden>
     <div class="main-col">
       <section class="card" aria-labelledby="h-grek">
@@ -199,13 +199,21 @@
         <p class="note" data-gnote hidden>Nog alleen vandaag: de eerdere dagen worden nog niet opgeteld (de dagtaak in de database staat nog niet aan).</p>
       </section>
 
-      <section class="card" aria-labelledby="h-g27">
+      <section class="card" aria-labelledby="h-g27" data-g27card>
         <h2 id="h-g27">Klaar voor 2027 <em><span class="chip">berekend</span></em></h2>
         <div class="kpis">
           <button type="button" class="kpi" data-sheet="g2027"><span class="l">Dit jaar, echt</span><span class="val" data-v="g-27real">—</span><span class="sub">met salderen</span></button>
           <button type="button" class="kpi calc" data-sheet="g2027"><span class="l">Dit jaar, regels van 2027</span><span class="val" data-v="g-27">—</span><span class="sub" data-v="g-27diff"></span></button>
         </div>
         <table class="t27"><thead><tr><th></th><th>echt</th><th>2027</th></tr></thead><tbody data-g27></tbody></table>
+      </section>
+
+      <section class="card" aria-labelledby="h-gsal" data-gsalcard hidden>
+        <h2 id="h-gsal">Salderen voorbij <em><span class="chip">berekend</span></em></h2>
+        <div class="kpis">
+          <button type="button" class="kpi" data-sheet="gsalderen"><span class="l">Dit jaar, echt</span><span class="val" data-v="gs-real">—</span><span class="sub">zonder salderen</span></button>
+          <button type="button" class="kpi calc" data-sheet="gsalderen"><span class="l">Met salderen</span><span class="val" data-v="gs-sal">—</span><span class="sub" data-v="gs-diff"></span></button>
+        </div>
       </section>
     </div>
   </main>

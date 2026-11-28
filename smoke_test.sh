@@ -13,7 +13,7 @@ ID="energyapp-smoke-$$"
 PORT="${SMOKE_PORT:-18080}"
 
 cleanup() {
-  docker rm -f "$ID-app" "$ID-db" >/dev/null 2>&1 || true
+  docker rm -fv "$ID-app" "$ID-db" >/dev/null 2>&1 || true  # -v: also the database's anonymous volume
   docker network rm "$ID" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
