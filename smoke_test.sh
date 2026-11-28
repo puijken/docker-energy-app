@@ -87,6 +87,7 @@ check "strings"    /api/live '"east_stuck":true'
 check "solar day"  /api/solar '"east_low_min":90'
 check "solar hrs"  /api/solar '"west_fc_wh":'
 check "detail"     /api/detail '"usual_kwh":1.1'
+check "exp full"   /api/detail '"full_hours":2'
 
 # The stream must deliver a live event (the cache) and a fresh one from the background reader.
 stream="$(curl -sN --max-time 4 "$BASE/api/stream" || true)"

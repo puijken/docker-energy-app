@@ -128,6 +128,7 @@ const SHEETS = {
       ["Vandaag", t && isNum(t.import_kwh) ? `afgenomen ${num(t.import_kwh)} kWh (${eur(t.import_eur)}) · teruggeleverd ${num(t.export_kwh)} kWh (${eur(t.export_eur)})` : "—"],
       ["Meeste afname", peakHour(x?.hours, "import_kwh", "kWh", 2)],
       ["Meeste terug", peakHour(x?.hours, "export_kwh", "kWh", 2)],
+      ["Met volle batterij", exportFull(x?.export_full)],
     ]) + chartBlock("net", "Vandaag per uur", `${sq("var(--uit)", "afgenomen")}${sq("var(--eigen)", "teruggeleverd (onder de lijn)")}<span>kWh per uur</span>`) + rows([
       ["Per uur", "uit de tellers van de slimme meter: de stand aan het begin van het volgende uur − die aan het begin van dit uur"],
       ["Periode", `nu: ${LIVE_PERIOD()}; per uur: vandaag tot nu`],
@@ -428,7 +429,13 @@ const SHEETS = {
   hverbruik() { return histSheet("Verbruik", "consumption_kwh", "kWh", "Wat het huis gebruikte, auto en stekkers inbegrepen.", "per dag: afgenomen − teruggeleverd + opgewekt (vóór de batterij) of + uit de batterij − uit het stopcontact (sinds de batterij)", "slimme meter en omvormer / thuisbatterij"); },
   hzelfv() { return histSheet("Zelfvoorzienend", "self_sufficiency", "%", "Deel van je verbruik dat uit eigen zon kwam, direct of via de batterij.", "eigen verbruik ÷ verbruik over de hele periode (niet het gemiddelde van de dagen)", "slimme meter en omvormer / thuisbatterij"); },
   hbenut() { return histSheet("Zelf benut", "self_consumption", "%", "Deel van de opgewekte zon dat niet naar het net ging.", "(opgewekt − teruggeleverd) ÷ opgewekt over de hele periode", "slimme meter en omvormer / thuisbatterij"); },
-  hnet() { return histSheet("Afgenomen · teruggeleverd", "import_kwh", "kWh", "Stroom van en naar het net.", "standen van de slimme meter, normaal- en daltarief samen", "slimme meter", "export_kwh"); },
+  hnet() {
+    const ef = state.hist.data?.export_full, perHour = state.hist.data?.bucket !== "hour" && exportByHour(ef);
+    return histSheet("Afgenomen · teruggeleverd", "import_kwh", "kWh", "Stroom van en naar het net.", "standen van de slimme meter, normaal- en daltarief samen", "slimme meter", "export_kwh", [
+      ["Met volle batterij", exportFull(ef)],
+      perHour && ["Terug per klokuur", perHour],
+    ]);
+  },
   hrekening() { return histSheet("Energierekening", "net_eur", "€", "Wat deze periode kostte volgens je energiecontracten.", "stroomkosten − terugleververgoeding + gaskosten + vaste kosten, met de prijzen van het contract dat toen gold en salderen per afrekenperiode (tot en met 2026); terugleverkosten tellen mee vanaf 2027, per teruggeleverde kWh.", "meterstanden en je contractprijzen", undefined, [["Contract", "het contract dat toen gold; terugleverkosten tellen mee vanaf 2027"]]); },
   hgas() { return histSheet("Gas", "gas_m3", "m³", "", "standen van de gasmeter per dag", "gasmeter via de slimme meter"); },
   hsoc() {
@@ -570,6 +577,24 @@ const SHEETS = {
 
 // Sheet for a Historie total: the selected period and the same period last year.
 // notes: rows shown under the chart, before the method rows (which go into the fold)
+// Export while the battery was full (export_full() in SQL 073): from 2027 such a kWh earns ~€ 0,02,
+// used at home it would have saved ~€ 0,27. An hour counts when the battery reached 99 % in it.
+function exportFull(ef) {
+  if (!ef || !isNum(ef.export_kwh)) return "—";
+  if (!ef.full_hours || !(ef.export_full_kwh >= 0.05)) return `0 kWh: van de ${num(ef.export_kwh)} kWh teruglevering ging niets weg terwijl de batterij vol was${ef.full_hours ? ` (${ef.full_hours} ${ef.full_hours === 1 ? "uur" : "uren"} vol)` : ""}`;
+  return `${num(ef.export_full_kwh)} kWh van de ${num(ef.export_kwh)} kWh teruglevering, in ${ef.full_hours} ${ef.full_hours === 1 ? "uur" : "uren"} waarin de batterij vol was (99 %): stroom die de batterij niet meer kon bewaren`;
+}
+// Average export per local clock hour over the period (by_hour, kWh per day), as small bars.
+function exportByHour(ef) {
+  const v = ef?.by_hour;
+  if (!Array.isArray(v) || !v.some((x) => x > 0)) return null;
+  const W = 300, H = 64, B = 14, max = Math.max(...v), bw = W / 24;
+  const bars = v.map((x, i) => { const h = (x / max) * (H - B - 4); return `<rect x="${(i * bw + 1).toFixed(1)}" y="${(H - B - h).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${h.toFixed(1)}" fill="var(--eigen)"><title>${i}–${i + 1} uur: ${num(x, 2)} kWh per dag</title></rect>`; }).join("");
+  const ticks = [0, 6, 12, 18].map((i) => `<text x="${(i * bw + 1).toFixed(1)}" y="${H - 2}" font-size="10" fill="var(--muted)">${i}u</text>`).join("");
+  const peak = v.indexOf(max);
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="teruglevering per klokuur">${bars}${ticks}</svg><small>meeste rond ${peak}–${peak + 1} uur: ${num(max, 2)} kWh per dag</small>`;
+}
+
 function histSheet(title, key, unitName, what, how, source, key2, notes) {
   const h = state.hist.data, T = h?.totals || {}, Y = h?.ly_totals || {};
   const f = (x) => (!isNum(x) ? "—" : unitName === "%" ? `${fmt[0].format(x * 100)} %` : unitName === "€" ? eur(x, 2) : `${fmt[unitName === "m³" && key === "gas_per_degree_day" ? 2 : 1].format(x)}${unitName ? " " + unitName : ""}`);

@@ -137,6 +137,7 @@ SELECT jsonb_build_object(
     'ly_buckets', CASE WHEN m.empty THEN '[]'::jsonb ELSE (SELECT jsonb_agg(jsonb_build_object('t', t, 'generated_kwh', 3.5, 'consumption_kwh', 14.0,
                  'gas_m3', 2.5, 'net_eur', 5.0) ORDER BY t)
                  FROM generate_series(ls, ls + (e - s) - ('1 ' || b)::interval, ('1 ' || b)::interval) AS t) END,
+    'export_full', CASE WHEN m.empty THEN NULL ELSE '{"export_kwh": 98.0, "export_full_kwh": 31.5, "full_hours": 22, "days": 14, "by_hour": [0,0,0,0,0,0,0.05,0.3,0.6,0.9,1.1,1.3,1.4,1.5,1.4,1.2,1.0,0.7,0.4,0.2,0.02,0,0,0]}'::jsonb END,
     'totals', CASE WHEN m.empty THEN jsonb_build_object('days', 0) ELSE jsonb_build_object('days', 14, 'generated_kwh', 56.0, 'consumption_kwh', 210.0,
                  'self_used_kwh', 49.0, 'import_kwh', 161.0, 'export_kwh', 7.0, 'gas_m3', 42.0, 'net_eur', 84.0, 'degree_days', 126.0,
                  'self_sufficiency', 0.233, 'self_consumption', 0.875, 'gas_per_degree_day', 0.333) END,
@@ -256,7 +257,8 @@ ELSE jsonb_build_object('day_start', d.t0, 'day_end', d.t1,
     'plugs', jsonb_build_array(
         jsonb_build_object('name', 'tv', 'today_kwh', 0.9, 'usual_kwh', 1.1, 'usual_sofar_kwh', 0.6, 'w', (SELECT jsonb_agg(CASE WHEN past THEN CASE WHEN hr >= 18 THEN 120.0 ELSE 12.0 END END ORDER BY hour) FROM h)),
         jsonb_build_object('name', 'router', 'today_kwh', 0.5, 'usual_kwh', 1.0, 'usual_sofar_kwh', 0.5, 'w', (SELECT jsonb_agg(CASE WHEN past THEN 42.0 END ORDER BY hour) FROM h))),
-    'night', jsonb_build_object('w', 410, 'car', false))
+    'night', jsonb_build_object('w', 410, 'car', false),
+    'export_full', '{"export_kwh": 2.4, "export_full_kwh": 0.8, "full_hours": 2, "days": 1, "by_hour": null}'::jsonb)
 END
 FROM d, smoke_mode m;
 $f$;
