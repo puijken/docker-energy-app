@@ -328,8 +328,15 @@ const SHEETS = {
     const kwh0 = (x) => (isNum(x) ? `${fmt[0].format(x)} kWh` : "—");
     const elec = c.kind !== "gas", gas = c.kind !== "stroom";
     const period = c.days ? `${dmyTs(c.first_day)} – ${dmyTs(c.last_day)}, ${c.days} dagen${c.status === "lopend" ? " (tot nu)" : ""}` : c.status === "komend" ? `begint ${dmy(c.start)}` : "geen meetgegevens in deze looptijd";
-    const feedin = c.feedin_cost_per_kwh ? `${price(c.feedin_cost_per_kwh, 5)} per teruggeleverde kWh (niet in de bedragen hierboven)`
+    const band = isNum(c.feedin_band_from) ? `staffel ${fmt[0].format(c.feedin_band_from)}${isNum(c.feedin_band_to) ? `–${fmt[0].format(c.feedin_band_to)}` : "+"} kWh per jaar` : null;
+    const feedin = isNum(c.feedin_cost_eur)
+      ? (isNum(c.feedin_eur_per_day)
+          ? `≈ ${eur(c.feedin_cost_eur)}: ${band}, ${price(c.feedin_eur_per_day, 2)} × ${c.el_days} dagen`
+          : `≈ ${eur(c.feedin_cost_eur)}: ${kwh0(c.export_kwh)} × ${price(c.feedin_cost_per_kwh, 5)}`)
+        + "; berekend uit de gemeten teruglevering (de jaarafrekening kan iets afwijken), zit in het totaal"
+      : c.feedin_cost_per_kwh ? `${price(c.feedin_cost_per_kwh, 5)} per teruggeleverde kWh (niet in de bedragen hierboven)`
       : c.feedin_bands ? "een vast bedrag per dag volgens een staffel op de teruglevering per jaar; ligt pas bij de jaarafrekening vast en zit niet in de bedragen hierboven" : null;
+    const gasFactor = isNum(c.gas_factor) && Math.abs(c.gas_factor - 1) > 1e-9 ? c.gas_factor : null;
     return { title: c.name, body: rows([
       ["Looptijd", `${dmy(c.start)} – ${dmy(c.end)} · ${KIND[c.kind] || c.kind}${c.status !== "afgelopen" ? ` · ${c.status}` : ""}`],
       ["Prijzen", contractPrices(c)],
@@ -337,7 +344,7 @@ const SHEETS = {
       feedin && ["Teruglever\u00adkosten", feedin],
       ["Gemeten", period],
       elec && ["Stroom", c.days ? `${kwh0(c.import_kwh)} afgenomen (${eur(c.import_eur)}), ${kwh0(c.export_kwh)} teruggeleverd (<span class="nw">−${eur(c.export_eur)}</span>)` : "—"],
-      gas && ["Gas", c.gas_days ? `${fmt[0].format(c.gas_m3)} m³ (${eur(c.gas_eur)})` : "—"],
+      gas && ["Gas", c.gas_days ? `${fmt[0].format(c.gas_m3)} m³${gasFactor ? ` gemeten, × ${fmt[3].format(gasFactor)} = ${fmt[0].format(c.gas_m3 * gasFactor)} m³ gefactureerd` : ""} (${eur(c.gas_eur)})` : "—"],
       ["Vaste kosten", c.days ? eur(c.fixed_eur) : "—"],
       ["Totaal", isNum(c.net_eur) ? `${eur(c.net_eur)}${c.days ? ` · ${eur(c.net_eur / c.days)} per dag` : ""}` : "—"],
       elec && c.days && ["Zon en verbruik", `${kwh0(c.generated_kwh)} opgewekt, ${kwh0(c.consumption_kwh)} verbruikt, ${isNum(c.self_sufficiency) ? fmt[0].format(c.self_sufficiency * 100) + " %" : "—"} zelfvoorzienend`],
@@ -367,7 +374,7 @@ const SHEETS = {
       ["Echt", b ? `${eur0(b.real_eur)} (de rekening van dit jaar tot nu, met salderen)` : "—"],
       ["Afname", b ? `${num(b.import_kwh, 0)} kWh × € ${num(b.p_import, 5)} = ${eur0(b.import_eur)}` : "—"],
       ["Teruglevering", b ? `${num(b.export_kwh, 0)} kWh × (€ ${num(b.p_feedin, 4)} − € ${num(b.p_feedin_cost, 5)} terugleverkosten) = ${eur0(b.export_eur)}` : "—"],
-      ["Gas", b ? `${num(b.gas_m3, 0)} m³ × € ${num(b.p_gas, 4)} = ${eur0(b.gas_eur)}` : "—"],
+      ["Gas", b ? `${num(b.gas_m3, 0)} m³${isNum(b.gas_factor) && Math.abs(b.gas_factor - 1) > 1e-9 ? ` × ${num(b.gas_factor, 3)}` : ""} × € ${num(b.p_gas, 4)} = ${eur0(b.gas_eur)}` : "—"],
       ["Vaste kosten", b ? `${b.days} dagen × € ${num(b.p_fixed, 4)} = ${eur0(b.fixed_eur)}` : "—"],
       ["Let op", "Rekenvoorbeeld op dit jaar: met de batterij was er minder teruggeleverd, en ook de prijzen verschillen."],
       ["Periode", "1 januari – nu"],
