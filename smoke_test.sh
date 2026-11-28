@@ -5,7 +5,7 @@
 # Building proves nothing about runtime: a Starlette, uvicorn or psycopg bump can still build and
 # then fail on the first request. This drives the real code path end to end.
 #
-# Usage: ./smoke_test.sh IMAGE   (needs docker and curl; about 20 s)
+# Usage: ./smoke_test.sh IMAGE   (needs docker and curl; about 20 s, plus about a minute for the browser check)
 set -euo pipefail
 IMAGE="${1:?usage: smoke_test.sh IMAGE}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -92,6 +92,13 @@ stream="$(curl -sN --max-time 4 "$BASE/api/stream" || true)"
 [ "$(grep -c '^event: live' <<<"$stream")" -ge 2 ] || fail "stream: expected at least 2 live events, got: ${stream:0:300}"
 grep -q '^event: today' <<<"$stream" || fail "stream: no today event"
 echo "ok   stream"
+
+# Real browser: every screen, every pop-up and the wall view must load without a JavaScript error.
+# Pinned public image (puppeteer + Chromium); it joins the app's network, so no port is needed.
+PUPPETEER_IMAGE="ghcr.io/puppeteer/puppeteer:25.15.0"
+out="$(docker run --rm --network "$ID" -v "$HERE/tests/browser_check.js:/home/pptruser/browser_check.js:ro" \
+  "$PUPPETEER_IMAGE" node browser_check.js "http://$ID-app:8080" 2>&1)" || { echo "$out"; fail "browser check"; }
+echo "ok   $(tail -1 <<<"$out")"
 
 # The app's role must not be able to write.
 docker exec -e PGPASSWORD=smoke "$ID-db" psql -h 127.0.0.1 -U energy_app -d energy -c "CREATE TABLE x (i int)" >/dev/null 2>&1 \

@@ -240,8 +240,12 @@ docker build -t energy-app:dev .
 `smoke_test.sh` starts a throwaway Postgres with `tests/fixture.sql`, runs the image against it, and
 checks the page, static files, the API, the event stream, that the role cannot write, the empty
 state (no measurements gives nulls, not errors) and a stopped database (`ok:false`, last values kept,
-`/healthz` 503). It needs Docker and curl and takes about 20 seconds. CI runs it before every push of
-`:latest`.
+`/healthz` 503). It also runs `tests/browser_check.js` in a pinned puppeteer (headless Chromium)
+image on the same Docker network: it visits every screen, opens every pop-up (`[data-sheet]`, each
+contract row), steps through the Historie units and opens the wall view (`?kiosk`), and fails on any
+console error, uncaught exception, failed request or HTTP error. It needs Docker and curl and takes
+about 80 seconds (the browser check about a minute of that; the first run pulls a 2 GB image). CI
+runs it before every push of `:latest`.
 
 ## CI
 
