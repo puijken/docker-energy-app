@@ -128,9 +128,11 @@ WITH p AS (
 SELECT jsonb_build_object(
     'unit', u, 'bucket', b, 'start', s, 'end', e, 'ly_start', ls, 'ly_end', ls + (e - s), 'ly_compare_end', ls + (e - s),
     'running', now() >= s AND now() < e, 'first_day', CASE WHEN NOT m.empty THEN '2020-10-10'::timestamptz END,
-    'buckets', CASE WHEN m.empty THEN '[]'::jsonb ELSE (SELECT jsonb_agg(jsonb_build_object('t', t, 'generated_kwh', 4.0, 'consumption_kwh', 15.0,
+    'buckets', CASE WHEN m.empty THEN '[]'::jsonb ELSE (SELECT coalesce(jsonb_agg(jsonb_build_object('t', t, 'generated_kwh', 4.0, 'consumption_kwh', 15.0,
                  'import_kwh', 11.0, 'export_kwh', 0.5, 'gas_m3', 3.0, 'net_eur', 6.0, 'degree_days', 9.0,
-                 'import_eur', 3.0, 'export_eur', 0.03, 'gas_eur', 2.5, 'fixed_eur', 0.5, 'feedin_cost_eur', 0.02) ORDER BY t)
+                 'import_eur', 3.0, 'export_eur', 0.03, 'gas_eur', 2.5, 'fixed_eur', 0.5, 'feedin_cost_eur', 0.02) ORDER BY t), '[]'::jsonb)
+                 -- an empty series gives NULL, the real function always an array (just after local
+                 -- midnight UTC's now() is still before the day's start)
                  FROM generate_series(s, least(e - ('1 ' || b)::interval, now()), ('1 ' || b)::interval) AS t) END,
     'ly_buckets', CASE WHEN m.empty THEN '[]'::jsonb ELSE (SELECT jsonb_agg(jsonb_build_object('t', t, 'generated_kwh', 3.5, 'consumption_kwh', 14.0,
                  'gas_m3', 2.5, 'net_eur', 5.0) ORDER BY t)
@@ -197,13 +199,15 @@ SELECT jsonb_build_object('today', current_date, 'contracts', CASE WHEN empty TH
         'feedin_bands', true, 'feedin_cost_per_kwh', NULL, 'el_days', 258, 'gas_days', 258, 'days', 258,
         'first_day', '2026-03-01T00:00:00+01:00', 'last_day', '2026-11-14T00:00:00+01:00',
         'import_kwh', 2000.0, 'export_kwh', 2200.0, 'import_eur', 600.0, 'export_eur', 110.0, 'gas_m3', 300.0, 'gas_eur', 420.0,
-        'fixed_eur', 129.0, 'net_eur', 1039.0, 'generated_kwh', 4800.0, 'consumption_kwh', 4600.0, 'self_sufficiency', 0.52, 'salderen', true),
+        'fixed_eur', 129.0, 'net_eur', 1039.0, 'generated_kwh', 4800.0, 'consumption_kwh', 4600.0, 'self_sufficiency', 0.52, 'salderen', true,
+        'discounts', '[{"eur": 50.0, "note": "welkomstkorting, op de jaarafrekening"}]'::jsonb, 'discount_eur', 50.0, 'discount_counted_eur', NULL),
     jsonb_build_object('id', 1, 'name', 'Leverancier A', 'start', '2025-03-01', 'end', '2026-03-01', 'kind', 'stroom en gas', 'status', 'afgelopen',
         'p_normal', 0.25, 'p_low', 0.25, 'f_normal', 0.03, 'f_low', 0.03, 'p_gas', 1.20, 'p_fixed', 0.70,
         'feedin_bands', true, 'feedin_cost_per_kwh', NULL, 'el_days', 365, 'gas_days', 365, 'days', 365,
         'first_day', '2025-03-01T00:00:00+01:00', 'last_day', '2026-02-28T00:00:00+01:00',
         'import_kwh', 4000.0, 'export_kwh', 3000.0, 'import_eur', 1000.0, 'export_eur', 90.0, 'gas_m3', 700.0, 'gas_eur', 840.0,
-        'fixed_eur', 255.5, 'net_eur', 2005.5, 'generated_kwh', 5500.0, 'consumption_kwh', 6500.0, 'self_sufficiency', 0.38, 'salderen', true)) END)
+        'fixed_eur', 255.5, 'net_eur', 1905.5, 'generated_kwh', 5500.0, 'consumption_kwh', 6500.0, 'self_sufficiency', 0.38, 'salderen', true,
+        'discounts', '[{"eur": 100.0, "note": "cadeau, eenmalig op de jaarafrekening"}]'::jsonb, 'discount_eur', 100.0, 'discount_counted_eur', 100.0)) END)
 FROM smoke_mode;
 $f$;
 GRANT EXECUTE ON FUNCTION app_contracts() TO energy_app;

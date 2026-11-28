@@ -331,25 +331,30 @@ const SHEETS = {
     const band = isNum(c.feedin_band_from) ? `staffel ${fmt[0].format(c.feedin_band_from)}${isNum(c.feedin_band_to) ? `–${fmt[0].format(c.feedin_band_to)}` : "+"} kWh per jaar` : null;
     const feedin = isNum(c.feedin_cost_eur)
       ? (isNum(c.feedin_eur_per_day)
-          ? `≈ ${eur(c.feedin_cost_eur)}: ${band}, ${price(c.feedin_eur_per_day, 2)} × ${c.el_days} dagen`
+          ? `≈ ${eur(c.feedin_cost_eur)}: ${band}, ${price(c.feedin_eur_per_day, Math.abs(c.feedin_eur_per_day * 100 - Math.round(c.feedin_eur_per_day * 100)) > 1e-6 ? 4 : 2)} × ${c.el_days} dagen`
           : `≈ ${eur(c.feedin_cost_eur)}: ${kwh0(c.export_kwh)} × ${price(c.feedin_cost_per_kwh, 5)}`)
         + "; berekend uit de gemeten teruglevering (de jaarafrekening kan iets afwijken), zit in het totaal"
       : c.feedin_cost_per_kwh ? `${price(c.feedin_cost_per_kwh, 5)} per teruggeleverde kWh (niet in de bedragen hierboven)`
       : c.feedin_bands ? "een vast bedrag per dag volgens een staffel op de teruglevering per jaar; ligt pas bij de jaarafrekening vast en zit niet in de bedragen hierboven" : null;
     const gasFactor = isNum(c.gas_factor) && Math.abs(c.gas_factor - 1) > 1e-9 ? c.gas_factor : null;
+    // one-off discounts from the contract letter: counted once the term is over (app_contracts)
+    const disc = (c.discounts || []).map((d) => `${eur(d.eur)}: ${esc(d.note)}`).join("; ");
+    const discount = disc && disc + (isNum(c.discount_counted_eur) ? "; zit in het totaal"
+      : c.status === "afgelopen" ? "; niet in het totaal (geen meetgegevens)" : "; komt op de jaarafrekening, nog niet in het totaal");
     return { title: c.name, body: rows([
       ["Looptijd", `${dmy(c.start)} – ${dmy(c.end)} · ${KIND[c.kind] || c.kind}${c.status !== "afgelopen" ? ` · ${c.status}` : ""}`],
       ["Prijzen", contractPrices(c)],
       ["Salderen", c.salderen ? "ja: teruglevering wordt per afrekenperiode verrekend tegen de stroomprijs, tot de afname op is" : "nee: teruglevering levert alleen de terugleververgoeding op"],
       feedin && ["Teruglever\u00adkosten", feedin],
+      discount && ["Korting", discount],
       ["Gemeten", period],
       elec && ["Stroom", c.days ? `${kwh0(c.import_kwh)} afgenomen (${eur(c.import_eur)}), ${kwh0(c.export_kwh)} teruggeleverd (<span class="nw">−${eur(c.export_eur)}</span>)` : "—"],
       gas && ["Gas", c.gas_days ? `${fmt[0].format(c.gas_m3)} m³${gasFactor ? ` gemeten, × ${fmt[3].format(gasFactor)} = ${fmt[0].format(c.gas_m3 * gasFactor)} m³ gefactureerd` : ""} (${eur(c.gas_eur)})` : "—"],
       ["Vaste kosten", c.days ? eur(c.fixed_eur) : "—"],
-      ["Totaal", isNum(c.net_eur) ? `${eur(c.net_eur)}${c.days ? ` · ${eur(c.net_eur / c.days)} per dag` : ""}` : "—"],
+      ["Totaal", isNum(c.net_eur) ? `${eur(c.net_eur)}${isNum(c.discount_counted_eur) ? ` (na ${eur(c.discount_counted_eur)} korting)` : ""}${c.days ? ` · ${eur(c.net_eur / c.days)} per dag` : ""}` : "—"],
       elec && c.days && ["Zon en verbruik", `${kwh0(c.generated_kwh)} opgewekt, ${kwh0(c.consumption_kwh)} verbruikt, ${isNum(c.self_sufficiency) ? fmt[0].format(c.self_sufficiency * 100) + " %" : "—"} zelfvoorzienend`],
-      ["Berekening", "dezelfde dagrekening als op Geld en in Grafana: per dag met het contract dat toen gold. Gas komt van het gascontract van die dag (in 2022 liepen stroom en gas apart)."],
-      ["Bron", "je contracten (tariefbladen), meterstanden"],
+      ["Berekening", "dezelfde dagrekening als op Geld en in Grafana: per dag met het contract dat toen gold. Gas komt van het gascontract van die dag (in 2022 liepen stroom en gas apart). Een korting uit de contractbrief telt mee zodra het contract afgelopen is; op Geld en in Grafana staat die niet, want die rekenen per dag."],
+      ["Bron", "je contracten (tariefbladen en contractbrieven), meterstanden"],
     ]) + link("money", "Geld in Grafana") };
   },
   gmaand() { return moneySheet("month", "Energierekening deze maand"); },

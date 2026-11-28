@@ -100,7 +100,7 @@ function renderContracts() {
     const total = isNum(c.net_eur) ? eur(c.net_eur, 0) : "—";
     const sub = c.days ? `${c.days} dagen${c.status === "lopend" ? " tot nu" : ""} · ${eur(c.net_eur / c.days)}/dag` : c.status === "komend" ? "nog niet begonnen" : "geen meetgegevens";
     return `<button type="button" class="crow" data-sheet="contract" data-cid="${c.id}">
-      <span class="cmain"><b>${esc(c.name)} ${chip}</b><small>${term} · ${KIND[c.kind] || c.kind}</small><small>${contractPrices(c)}</small></span>
+      <span class="cmain"><b>${esc(c.name)} ${chip}</b><small>${term} · ${KIND[c.kind] || c.kind}${isNum(c.discount_eur) ? ` · korting ${eur(c.discount_eur, 0)}` : ""}</small><small>${contractPrices(c)}</small></span>
       <span class="ctot"><b>${total}</b><small>${sub}</small></span></button>`;
   };
   const now = list.filter((c) => c.status !== "afgelopen"), past = list.filter((c) => c.status === "afgelopen");
