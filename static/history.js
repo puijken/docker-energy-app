@@ -344,7 +344,10 @@ export function renderHistory() {
   setV("h-net-ly", isNum(Y.import_kwh) ? `vorig jaar ${fmt[kd].format(Y.import_kwh)} · ${fmt[kd].format(Y.export_kwh)} kWh` : "vorig jaar —");
   setV("h-rekening", isNum(T.net_eur) ? eur(T.net_eur, gd) : "—"); setV("h-rekening-ly", vsLastYear(T.net_eur, Y.net_eur, e));
   setV("h-gas", isNum(T.gas_m3) ? unit(fmt[gd].format(T.gas_m3), "m³") : "—"); setV("h-gas-ly", vsLastYear(T.gas_m3, Y.gas_m3, (x) => `${fmt[gd].format(x)} m³`));
-  setV("h-graad", isNum(T.degree_days) ? fmt[kd].format(T.degree_days) : "—"); setV("h-graad-ly", vsLastYear(T.degree_days, Y.degree_days, (x) => fmt[kd].format(x)));
+  // KNMI publishes a day or two late: last year counts the same days as this period (SQL 059), and
+  // the line says over how many
+  const ddPart = isNum(T.degree_days_n) && isNum(T.days) && T.degree_days_n < T.days && h?.unit !== "day" ? ` · ${T.degree_days_n} van ${T.days} dagen` : "";
+  setV("h-graad", isNum(T.degree_days) ? fmt[kd].format(T.degree_days) : "—"); setV("h-graad-ly", vsLastYear(T.degree_days, Y.degree_days, (x) => fmt[kd].format(x)) + ddPart);
   setV("h-gpg", isNum(T.gas_per_degree_day) ? unit(fmt[2].format(T.gas_per_degree_day), "m³") : "—");
   setV("h-gpg-ly", vsLastYear(T.gas_per_degree_day, Y.gas_per_degree_day, (x) => `${fmt[2].format(x)} m³`));
   const dg = h?.bucket === "hour" ? 2 : 1;
