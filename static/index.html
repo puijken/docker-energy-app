@@ -252,6 +252,14 @@
         <a class="more" data-link="plugs" hidden>Stekkers in Grafana ›</a>
       </section>
 
+      <section class="card" aria-labelledby="h-mstek30">
+        <h2 id="h-mstek30">Stekkers per jaar <em>laatste 30 dagen</em></h2>
+        <button type="button" class="tbtn" data-sheet="mstekjaar" aria-label="Stekkers per jaar, hoe berekend">
+          <table class="t27 tplugs tp30"><thead><tr><th></th><th>30 dagen</th><th>per dag</th><th>per jaar</th></tr></thead><tbody data-mplugs30></tbody></table>
+        </button>
+        <a class="more" data-link="plugs" hidden>Stekkers in Grafana ›</a>
+      </section>
+
     </div>
 
     <div class="side">
@@ -262,6 +270,17 @@
         <a class="more" data-link="tech" hidden>Techniek in Grafana ›</a>
       </section>
 
+
+      <section class="card" aria-labelledby="h-mrec">
+        <h2 id="h-mrec">Zonrecords <em data-v="m-rec-since"></em></h2>
+        <div class="kpis">
+          <button type="button" class="kpi" data-sheet="records"><span class="l">Beste dag</span><span class="val" data-v="m-rec-day">—</span><span class="sub" data-v="m-rec-day-sub"></span></button>
+          <button type="button" class="kpi" data-sheet="records"><span class="l">Beste maand</span><span class="val" data-v="m-rec-month">—</span><span class="sub" data-v="m-rec-month-sub"></span></button>
+          <button type="button" class="kpi" data-sheet="records"><span class="l" data-v="m-rec-yday-l">Beste dag dit jaar</span><span class="val" data-v="m-rec-yday">—</span><span class="sub" data-v="m-rec-yday-sub"></span></button>
+          <button type="button" class="kpi" data-sheet="records"><span class="l" data-v="m-rec-avg-l">Gemiddelde dag dit jaar</span><span class="val" data-v="m-rec-avg">—</span><span class="sub" data-v="m-rec-avg-sub"></span></button>
+        </div>
+        <a class="more" data-link="period" hidden>Records in Grafana ›</a>
+      </section>
 
       <section class="card" aria-labelledby="h-mlinks">
         <h2 id="h-mlinks">Ook</h2>
@@ -297,6 +316,7 @@
           <button type="button" class="kpi" data-sheet="geladen"><span class="l">Vandaag geladen · ontladen</span><span class="val" data-v="geladen">—</span><span class="sub" data-v="socket-today"></span></button>
           <button type="button" class="kpi" data-sheet="sindsnieuw"><span class="l">Sinds nieuw geladen · ontladen</span><span class="val" data-v="sinds-nieuw">—</span><span class="sub" data-v="sinds-nieuw-sub"></span></button>
           <button type="button" class="kpi" data-sheet="celrendement"><span class="l">Rendement aan de cellen</span><span class="val" data-v="celrendement">—</span><span class="sub">laatste 30 dagen</span></button>
+          <button type="button" class="kpi" data-sheet="verlies"><span class="l">Verlies bij omzetten</span><span class="val" data-v="verlies">—</span><span class="sub" data-v="verlies-sub">laatste 30 dagen</span></button>
         </div>
       </section>
 
@@ -307,6 +327,7 @@
           <button type="button" class="kpi" data-sheet="gezondheid"><span class="l">Capaciteit</span><span class="val" data-v="rated">—</span><span class="sub">volgens de batterij</span></button>
           <button type="button" class="kpi" data-sheet="cycli"><span class="l">Volle cycli</span><span class="val" data-v="cycli">—</span><span class="sub">sinds nieuw</span></button>
           <button type="button" class="kpi" data-sheet="temperatuur"><span class="l">Temperatuur vandaag</span><span class="val" data-v="temp-range">—</span></button>
+          <button type="button" class="kpi wide" data-sheet="standby"><span class="l">Stand-byverbruik</span><span class="val" data-v="standby">—</span><span class="sub" data-v="standby-sub"></span></button>
         </div>
         <a class="more" data-link="tech" hidden>Batterij in Techniek ›</a>
       </section>

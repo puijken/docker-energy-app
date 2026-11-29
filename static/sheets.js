@@ -26,7 +26,8 @@ const FOLD = {
   hopgewekt: ["Berekening", "Per uur"], hverbruik: ["Berekening", "Per uur"], hzelfv: ["Berekening", "Per uur"],
   hbenut: ["Berekening", "Per uur"], hnet: ["Berekening", "Per uur"], hrekening: ["Berekening", "Per uur"],
   hgas: ["Berekening", "Per uur"], hgraad: ["Berekening", "Per uur"], hgpg: ["Berekening", "Per uur"],
-  hsoc: ["Kleuren"], socdag: ["Kleuren"], celdag: ["Berekening"], sindsnieuw: ["Berekening"], celrendement: ["Berekening"],
+  hsoc: ["Kleuren"], socdag: ["Kleuren"], celdag: ["Berekening"], verlies: ["Berekening"], standby: ["Berekening"],
+  mstekjaar: ["Berekening"], records: ["Berekening"], sindsnieuw: ["Berekening"], celrendement: ["Berekening"],
   mbasis: ["Berekening", "Auto herkend", "Per maand", "Tot de batterij"], contract: ["Berekening"],
 };
 let foldSheet = null, foldRows = [], foldOpen = false;
@@ -476,6 +477,55 @@ const SHEETS = {
       ["Bron", "thuisbatterij"],
     ]) + link("battery", "Laadniveau in Grafana") };
   },
+  verlies() {
+    const sm = state.battery?.summary, ok = sm && isNum(sm.loss_30d_kwh);
+    return { title: `Verlies bij omzetten · ${ok ? plain(kwh(sm.loss_30d_kwh)) : "—"}`, body: rows([
+      ["Wat", "Wat de batterij onderweg kwijtraakt: bij het omzetten van zon en stopcontact naar de cellen en van de cellen naar het huis, en wat ze zelf gebruikt."],
+      ["Laatste 30 dagen", ok ? `${plain(kwh(sm.loss_30d_kwh))}, gemiddeld ${plain(kwh(sm.loss_30d_kwh / 30, 2))} per dag` : "—"],
+      ["Aandeel", ok && sm.loss_in_30d_kwh > 0 ? `${fmt[0].format((sm.loss_30d_kwh / sm.loss_in_30d_kwh) * 100)}% van wat erin ging (zon en stopcontact samen ${plain(kwh(sm.loss_in_30d_kwh))})` : "—"],
+      ["Periode", "de laatste 30 volle dagen, tot en met gisteren"],
+      ["Berekening", "zon in + stopcontact in + uit de cellen − in de cellen − naar het huis. Zon en de cellen uit de tellers van de batterij, stopcontact en naar het huis uit de dagcijfers. Dezelfde berekening als Omzettingsverlies in Grafana."],
+      ["Bron", "thuisbatterij"],
+    ]) + link("battery", "Verlies in Grafana") };
+  },
+  standby() {
+    const sm = state.battery?.summary, ok = sm && isNum(sm.standby_w_30d);
+    return { title: `Stand-byverbruik · ${ok ? `${fmt[1].format(sm.standby_w_30d)} W` : "—"}`, body: rows([
+      ["Wat", "Wat de batterij uit haar cellen gebruikt als ze niet laadt en niet ontlaadt (stand-by)."],
+      ["Gemiddeld", ok ? `${fmt[1].format(sm.standby_w_30d)} W` : "—"],
+      ["Per dag", ok ? `${plain(kwh(sm.standby_kwh_day_30d, 2))} als ze een hele dag stil zou staan` : "—"],
+      ["Periode", "laatste 30 dagen, alleen de momenten in stand-by; pas vanaf 30 metingen"],
+      ["Berekening", "het gemiddelde vermogen uit de cellen tijdens stand-by; per dag = dat gemiddelde × 24 uur. Dezelfde berekening als Stand-byverbruik in Grafana."],
+      ["Bron", "thuisbatterij"],
+    ]) + link("battery", "Stand-byverbruik in Grafana") };
+  },
+  mstekjaar() {
+    const ps = state.meer?.plugs_30d || [];
+    return { title: "Stekkers per jaar", body: rows([
+      ["Wat", "Wat elke stekker de laatste 30 dagen gebruikte, en wat dat per jaar kost als het zo doorgaat."],
+      ["Per jaar", "kWh per dag × 365 × de stroomprijs van nu (dag- of nachttarief van je contract)"],
+      ["Aandeel", ps.length ? ps.map((p) => `${esc(plugLabel(p.name))} ${fmt[0].format(p.share)}%`).join(" · ") + " van de stekkers samen" : "—"],
+      ["Periode", "de laatste 30 volle dagen, tot en met gisteren; een stekker met minder dagen toont hoeveel"],
+      ["Berekening", "kWh per dag uit de tellers van de stekkers; de kosten van de 30 dagen tegen de prijs van elke dag. Dezelfde berekening als Per stekker in Grafana."],
+      ["Bron", "meetstekkers, contractprijzen"],
+    ]) + link("plugs", "Stekkers in Grafana") };
+  },
+  records() {
+    const r = state.meer?.records, yr = new Date().getFullYear();
+    const my = (d) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("nl-NL", { month: "long", year: "numeric", timeZone: "UTC" }) : "—");
+    const day = (x) => (x?.best_day ? `${plain(kwh(x.best_day_kwh))} op ${dmy(x.best_day)}` : "—");
+    const month = (x) => (x?.best_month ? `${plain(kwh(x.best_month_kwh, 0))} in ${my(x.best_month)}` : "—");
+    return { title: "Zonrecords", body: rows([
+      ["Beste dag", day(r?.all)],
+      ["Beste maand", month(r?.all)],
+      [`Beste dag ${yr}`, day(r?.year)],
+      [`Beste maand ${yr}`, month(r?.year)],
+      ["Gemiddelde dag", r?.year && isNum(r.year.avg_day_kwh) ? `${plain(kwh(r.year.avg_day_kwh))} in ${yr} (${r.year.days} dagen) · ${plain(kwh(r.all?.avg_day_kwh))} over alle jaren` : "—"],
+      ["Periode", r?.since ? `sinds ${dmyTs(r.since)}, tot en met gisteren` : "—"],
+      ["Berekening", "opgewekt per dag uit de dagtotalen; een dag boven 45 kWh telt niet (meetfout). Beste maand = de dagen van die maand opgeteld. Dezelfde berekening als Records in Grafana."],
+      ["Bron", "zonnepanelen, dagtotalen"],
+    ]) + link("period", "Records in Grafana") };
+  },
   celdag() {
     const pts = (state.battery?.soc || []).filter((r) => isNum(r.cells_w));
     const peak = (sign) => pts.reduce((m, r) => (sign * r.cells_w > (m ? sign * m.cells_w : 0) ? r : m), null);
@@ -517,6 +567,8 @@ const SHEETS = {
       ["Zon → batterij + huis", "(in de cellen + naar het huis) ÷ zon, tijdens laden uit zon"],
       ["Batterij → huis", "naar het huis ÷ uit de cellen, tijdens ontladen zonder zon"],
       ["Stopcontact → batterij", "in de cellen ÷ uit het stopcontact, tijdens laden van het net"],
+      ["Gemiddeld", (() => { const sm = state.battery?.summary; const p = (k) => (isNum(sm?.[k]) ? `${fmt[0].format(sm[k] * 100)}%` : "—");
+        return sm ? `zon → batterij + huis ${p("eff_solar_30d")} · batterij → huis ${p("eff_battery_30d")} · stopcontact → batterij ${p("eff_socket_30d")} (alle banden samen)` : "—"; })()],
       ["Periode", "laatste 30 dagen; een band telt pas vanaf 5 minuten metingen"],
       ["Bron", "thuisbatterij, metingen om de paar seconden"],
     ]) + link("battery", "Rendement in Grafana") };

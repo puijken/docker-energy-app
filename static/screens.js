@@ -272,6 +272,29 @@ function renderMeer() {
       : '<tr><td colspan="3" class="empty">geen stekkers gezien</td></tr>';
   }
 
+  // 076: plug_period over the last 30 completed days (Grafana's Per stekker) and solar_records
+  const t30 = $("[data-mplugs30]");
+  if (t30) {
+    const ps = m?.plugs_30d || [];
+    const sum = (k) => ps.reduce((a, p) => a + (isNum(p[k]) ? p[k] : 0), 0);
+    t30.innerHTML = ps.length ? ps.map((p) => `<tr><th scope="row">${esc(plugLabel(p.name))}${p.days < 30 ? ` <small>(${p.days} d)</small>` : ""}</th><td>${plain(kwh(p.kwh))}</td><td>${plain(kwh(p.per_day_kwh, 2))}</td><td>${eur0(p.per_year_eur)}</td></tr>`).join("")
+      + `<tr class="sum"><th scope="row">Samen</th><td>${plain(kwh(sum("kwh")))}</td><td>${plain(kwh(sum("per_day_kwh"), 2))}</td><td>${eur0(sum("per_year_eur"))}</td></tr>`
+      : '<tr><td colspan="4" class="empty">nog geen volle dagen</td></tr>';
+  }
+  const r = m?.records, yr = new Date().getFullYear();
+  const monthYear = (d) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("nl-NL", { month: "long", year: "numeric", timeZone: "UTC" }) : "");
+  setV("m-rec-since", r?.since ? `sinds ${dmyTs(r.since)}` : "");
+  setV("m-rec-day", r?.all?.best_day ? kwh(r.all.best_day_kwh) : "—");
+  setV("m-rec-day-sub", r?.all?.best_day ? dmy(r.all.best_day) : "");
+  setV("m-rec-month", r?.all?.best_month ? kwh(r.all.best_month_kwh, 0) : "—");
+  setV("m-rec-month-sub", r?.all?.best_month ? monthYear(r.all.best_month) : "");
+  setV("m-rec-yday-l", `Beste dag ${yr}`);
+  setV("m-rec-yday", r?.year?.best_day ? kwh(r.year.best_day_kwh) : "—");
+  setV("m-rec-yday-sub", r?.year?.best_day ? dmy(r.year.best_day) : "");
+  setV("m-rec-avg-l", `Gemiddelde dag ${yr}`);
+  setV("m-rec-avg", r?.year && isNum(r.year.avg_day_kwh) ? kwh(r.year.avg_day_kwh) : "—");
+  setV("m-rec-avg-sub", r?.all && isNum(r.all.avg_day_kwh) ? `alle jaren ${num(r.all.avg_day_kwh)} kWh` : "");
+
   renderMeerStatus();
 }
 
@@ -437,7 +460,10 @@ function renderEfficiency(rows) {
   const used = EFF_PATHS.filter(([k]) => (rows || []).some((r) => isNum(r[k])));
   const bands = (rows || []).filter((r) => used.some(([k]) => isNum(r[k])));
   if (!bands.length) { box.innerHTML = '<p class="empty">—: nog te weinig metingen (een vermogensband telt vanaf 5 minuten).</p>'; return; }
-  const legend = `<p class="legend">${used.map(([, label, c]) => `<span><i class="sq" style="--c:${c}"></i>${label}</span>`).join("")}</p>`;
+  // each path's average over all bands (battery_path_efficiency, 076) next to its name
+  const sm = state.battery?.summary;
+  const avg = (k) => (isNum(sm?.[`eff_${k}_30d`]) ? ` · ${fmt[0].format(sm[`eff_${k}_30d`] * 100)}%` : "");
+  const legend = `<p class="legend">${used.map(([k, label, c]) => `<span><i class="sq" style="--c:${c}"></i>${label}${avg(k)}</span>`).join("")}</p>`;
   const body = bands.map((r) => `<button type="button" class="eff-row" data-sheet="rendement"><span class="eff-l">${esc(r.label)}</span><span class="eff-bars">${
     used.map(([k, label, c]) => isNum(r[k])
       ? `<span class="eff-bar" title="${label}"><span style="--c:${c};width:${Math.max(0, Math.min(100, r[k] * 100)).toFixed(1)}%"></span><b>${fmt[0].format(r[k] * 100)}%</b></span>`
@@ -462,6 +488,11 @@ export function renderBattery() {
   setV("soh", s && isNum(s.soh) ? unit(fmt[0].format(s.soh), "%") : "—");
   setV("rated", kwh(s?.rated_kwh));
   setV("cycli", s && isNum(s.full_cycles) ? fmt[1].format(s.full_cycles) : "—");
+  // 076: battery_loss / battery_standby, the functions Grafana's Omzettingsverlies and Stand-byverbruik call
+  setV("verlies", s && isNum(s.loss_30d_kwh) ? kwh(s.loss_30d_kwh) : "—");
+  setV("verlies-sub", s && isNum(s.loss_30d_kwh) && s.loss_in_30d_kwh > 0 ? `laatste 30 dagen · ${fmt[0].format((s.loss_30d_kwh / s.loss_in_30d_kwh) * 100)}% van wat erin ging` : "laatste 30 dagen");
+  setV("standby", s && isNum(s.standby_w_30d) ? unit(fmt[1].format(s.standby_w_30d), "W") : "—");
+  setV("standby-sub", s && isNum(s.standby_w_30d) ? "gemiddeld als ze stilstaat · laatste 30 dagen" : "laatste 30 dagen");
   setV("temp-range", s && isNum(s.temp_min_c) ? `${fmt[0].format(s.temp_min_c)}–${fmt[0].format(s.temp_max_c)}<small>°C</small>` : "—");
 }
 
