@@ -132,6 +132,18 @@
           <button type="button" class="kpi" data-sheet="hgpg"><span class="l">Gas per graaddag</span><span class="val" data-v="h-gpg">—</span><span class="sub" data-v="h-gpg-ly"></span></button>
         </div>
       </section>
+      <!-- Batterij: the selected period's charge, discharge, socket, output and conversion loss (app_history.battery,
+           battery_loss() of 076/077, the same function as the Batterij screen and Grafana); hidden before the battery. -->
+      <section class="card" aria-labelledby="h-hbat" data-hbat hidden>
+        <h2 id="h-hbat">Batterij <em>geladen en ontladen</em></h2>
+        <div class="kpis">
+          <button type="button" class="kpi" data-sheet="hbatterij"><span class="l"><i class="sw" style="--c:var(--bat)"></i>Geladen · ontladen</span><span class="val" data-v="hb-gel">—</span><span class="sub" data-v="hb-gel-sub"></span></button>
+          <button type="button" class="kpi" data-sheet="hbatterij"><span class="l">Naar het huis</span><span class="val" data-v="hb-huis">—</span><span class="sub" data-v="hb-huis-sub"></span></button>
+          <button type="button" class="kpi" data-sheet="hbatterij"><span class="l">Verlies bij omzetten</span><span class="val" data-v="hb-verlies">—</span><span class="sub" data-v="hb-verlies-sub"></span></button>
+          <button type="button" class="kpi" data-sheet="hbatterij"><span class="l">Volle cycli</span><span class="val" data-v="hb-cycli">—</span><span class="sub" data-v="hb-cycli-sub"></span></button>
+        </div>
+        <p class="note" data-hbnote hidden></p>
+      </section>
       <!-- Auto: charging sessions in the selected week, month or year against last year (app_history_car, 039);
            hidden for a single day. Moved here from Meer on 2026-11-21. -->
       <section class="card" aria-labelledby="h-hauto" data-hauto>
@@ -337,16 +349,10 @@
 
       <section class="card" aria-labelledby="h-socdag">
         <h2 id="h-socdag">Laadniveau vandaag <em>00:00 – nu</em></h2>
-        <button type="button" class="chart" data-sheet="socdag" aria-label="Laadniveau vandaag" data-soc-chart></button>
-        <p class="legend"><span data-v="soc-range"></span></p>
+        <!-- 075: the charge level with, under it on the same time axis, the power of the cells (one card since 2026-11-29) -->
+        <button type="button" class="chart" data-sheet="socdag" aria-label="Laadniveau en vermogen van de cellen vandaag" data-soc-chart></button>
+        <p class="legend"><span data-v="soc-range"></span><span><i class="sq" style="--c:var(--uit)"></i>ontladen</span><span><i class="sq" style="--c:var(--eigen)"></i>laden</span><span>kW, per 5 min</span></p>
         <a class="more" data-link="battery" hidden>Laadniveau in Grafana ›</a>
-      </section>
-
-      <section class="card" aria-labelledby="h-celdag">
-        <h2 id="h-celdag">Laden en ontladen vandaag <em>00:00 – nu</em></h2>
-        <button type="button" class="chart" data-sheet="celdag" aria-label="Laden en ontladen vandaag" data-cells-chart></button>
-        <p class="legend"><span><i class="sq" style="--c:var(--uit)"></i>ontladen (boven de lijn)</span><span><i class="sq" style="--c:var(--eigen)"></i>laden (onder de lijn)</span><span>kW, gemiddeld per 5 min</span></p>
-        <a class="more" data-link="battery" hidden>Laden en ontladen in Grafana ›</a>
       </section>
 
       <section class="card" aria-labelledby="h-rend">

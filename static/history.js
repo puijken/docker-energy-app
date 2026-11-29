@@ -357,6 +357,7 @@ export function renderHistory() {
     if (box) box.innerHTML = h ? histChart(h, key, color, box.clientWidth, digits) : "";
   }
   renderHistSoc(h);
+  renderHistBattery(h);
   renderHistCar(h);
   const a = $("[data-hlink]");
   if (a) {
@@ -383,6 +384,37 @@ export function carHome(c) {
   return new Date(c.end).getTime() > after && after < Date.now() ? "part" : "ok";
 }
 export const carNoData = (c) => (c?.first && new Date(c.end) <= new Date(c.first) ? `—: laadgegevens beginnen ${dmyTs(c.first)}` : "");
+// The battery in this period (app_history.battery = battery_loss(), 077): no last year, it is new.
+// Days counted from the later of the period's start and the first battery reading, up to now.
+export function histBatteryDays(h) {
+  const b = h?.battery;
+  if (!b) return 0;
+  const from = Math.max(new Date(h.start).getTime(), new Date(b.first_time).getTime()), to = Math.min(new Date(h.end).getTime(), Date.now());
+  return Math.max(0, (to - from) / 86400000);
+}
+function renderHistBattery(h) {
+  const card = $("[data-hbat]");
+  if (!card) return;
+  const b = h?.battery;
+  card.hidden = !b || !isNum(b.charged_kwh);
+  if (card.hidden) return;
+  const d = h.unit === "day" ? 2 : 1, days = histBatteryDays(h), multi = h.unit !== "day" && days >= 1.5;
+  const perDay = (x) => (multi && isNum(x) ? `${fmt[2].format(x / days)} kWh per dag` : "");
+  setV("hb-gel", `${fmt[d].format(b.charged_kwh)}<small>· ${fmt[d].format(b.discharged_kwh)} kWh</small>`);
+  setV("hb-gel-sub", isNum(b.socket_kwh) && b.socket_kwh >= 0.05 ? `waarvan ${fmt[d].format(b.socket_kwh)} kWh uit het stopcontact` : "de cellen in · uit");
+  setV("hb-huis", kwh(b.ac_out_kwh, d));
+  // the device's AC output: sun passing straight through and the cells together, so it can exceed "ontladen"
+  setV("hb-huis-sub", ["zon en cellen samen", perDay(b.ac_out_kwh)].filter(Boolean).join(" · "));
+  setV("hb-verlies", kwh(b.loss_kwh, d));
+  const inKwh = (b.pv_kwh ?? 0) + (b.socket_kwh ?? 0);
+  setV("hb-verlies-sub", isNum(b.loss_kwh) && inKwh >= 0.5 ? `${fmt[0].format((b.loss_kwh / inKwh) * 100)}% van wat erin ging` : "");
+  setV("hb-cycli", isNum(b.rated_kwh) && b.rated_kwh > 0 ? fmt[h.unit === "day" ? 2 : 1].format(b.charged_kwh / b.rated_kwh) : "—");
+  setV("hb-cycli-sub", isNum(b.rated_kwh) ? `geladen ÷ ${fmt[1].format(b.rated_kwh)} kWh capaciteit` : "");
+  const note = $("[data-hbnote]");
+  const partial = b.first_time && new Date(b.first_time) > new Date(h.start);
+  note.hidden = !partial;
+  if (partial) note.textContent = `Vanaf ${dmyTs(b.first_time)}: toen kwam de batterij.`;
+}
 function renderHistCar(h) {
   const card = $("[data-hauto]");
   if (!card) return;

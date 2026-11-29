@@ -2,7 +2,7 @@
 
 import { $, clock, esc, eur, fmt, hm, isNum, kwh, num, pct, plain, power, state, todayData, todaySavings, TZ } from "./util.js";
 import { approx, plugLabel, sources, warnings, weekday } from "./home.js";
-import { carChart, carHome, carLy, carNoData, drawHistChart, HIST_CHARTS, histChartBlock, histLabel, periodChart } from "./history.js";
+import { carChart, carHome, carLy, carNoData, drawHistChart, HIST_CHARTS, histBatteryDays, histChartBlock, histLabel, periodChart } from "./history.js";
 import { cellsChart, contractKey, contractPrices, dmy, dmyTs, eur0, KIND, monthChart, PLACE, price, socChart, watt,
   yearKwh } from "./screens.js";
 import { chartBlock, dash, dayChart, drawChart, lineLg, maybeFetchBattery, maybeFetchDetail, maybeFetchSolar,
@@ -10,7 +10,7 @@ import { chartBlock, dash, dayChart, drawChart, lineLg, maybeFetchBattery, maybe
 import { hideTip } from "./touch.js";
 
 // ---------- info sheets ----------
-const CELLS_LEGEND = '<p class="legend"><span><i class="sq" style="--c:var(--uit)"></i>ontladen (boven de lijn)</span><span><i class="sq" style="--c:var(--eigen)"></i>laden (onder de lijn)</span><span>kW, gemiddeld per 5 min</span></p>';
+const CELLS_LEGEND = '<p class="legend"><span><i class="sq" style="--c:var(--uit)"></i>ontladen</span><span><i class="sq" style="--c:var(--eigen)"></i>laden</span><span>kW, per 5 min</span></p>';
 const link = (key, text) => (state.config.links[key] ? `<p><a href="${esc(state.config.links[key])}" target="_blank" rel="noopener">${esc(text)} ›</a></p>` : "");
 // "Hoe berekend" (audit #7, 2026-11-28): how a figure is computed and where it comes from sits behind
 // one small button at the end of a sheet, so a sheet shows what a number means and its period first.
@@ -26,8 +26,8 @@ const FOLD = {
   hopgewekt: ["Berekening", "Per uur"], hverbruik: ["Berekening", "Per uur"], hzelfv: ["Berekening", "Per uur"],
   hbenut: ["Berekening", "Per uur"], hnet: ["Berekening", "Per uur"], hrekening: ["Berekening", "Per uur"],
   hgas: ["Berekening", "Per uur"], hgraad: ["Berekening", "Per uur"], hgpg: ["Berekening", "Per uur"],
-  hsoc: ["Kleuren"], socdag: ["Kleuren"], celdag: ["Berekening"], verlies: ["Berekening"], standby: ["Berekening"],
-  mstekjaar: ["Berekening"], records: ["Berekening"], sindsnieuw: ["Berekening"], celrendement: ["Berekening"],
+  hsoc: ["Kleuren"], socdag: ["Kleuren"], verlies: ["Berekening"], standby: ["Berekening"],
+  mstekjaar: ["Berekening"], records: ["Berekening"], hbatterij: ["Berekening"], sindsnieuw: ["Berekening"], celrendement: ["Berekening"],
   mbasis: ["Berekening", "Auto herkend", "Per maand", "Tot de batterij"], contract: ["Berekening"],
 };
 let foldSheet = null, foldRows = [], foldOpen = false;
@@ -85,17 +85,16 @@ const SHEETS = {
       ["Lijnen", "rode lijn naar het huis: de batterij levert uit de cellen; rode lijn van het net: de batterij laadt uit het stopcontact; groen: laden uit de zon"],
       ["Nu", d ? `cellen ${plain(power(d.battery_cells_w))} (boven nul ontladen) · naar het huis ${plain(power(d.battery_ac_w))}${d.socket_in_w >= 10 ? ` · uit het stopcontact ${plain(power(d.socket_in_w))}` : ""}` : "—"],
       ["Vandaag", (() => { const t = todayData(); return t && isNum(t.battery_charged_kwh) ? `geladen ${num(t.battery_charged_kwh)} kWh · ontladen ${num(t.battery_discharged_kwh)} kWh` : "—"; })()],
-    ]) + `<h4 class="sub">Laadniveau vandaag</h4><div class="chart" data-bsoc></div>`
-      + `<h4 class="sub">Laden en ontladen vandaag</h4><div class="chart" data-bcells></div>${CELLS_LEGEND}` + rows([
+    ]) + `<h4 class="sub">Laadniveau en vermogen vandaag</h4><div class="chart" data-bsoc></div>${CELLS_LEGEND}` + rows([
       ["Waarom verschil", "Tussen cellen en huis gaat stroom verloren bij het omzetten, en de batterij gebruikt zelf wat (stand-byverbruik)."],
       ["Temperatuur", d && isNum(d.battery_temp_c) ? `${fmt[1].format(d.battery_temp_c)} °C` : "—"],
       ["Periode", `nu: ${LIVE_PERIOD()}; laadniveau en laden/ontladen: per 5 minuten sinds 00:00`],
       ["Bron", "thuisbatterij"],
     ]) + '<p><a href="#batterij">Alles over de batterij ›</a></p>' + link("battery", "Batterij in Grafana"), after: () => {
       const box = $("[data-bsoc]");
-      if (box) box.innerHTML = b?.soc && b.day_start ? socChart(b.soc, b.day_start, b.day_end, box.clientWidth) : '<p class="empty">Laden…</p>';
-      const cbox = $("[data-bcells]");
-      if (cbox) cbox.innerHTML = b?.soc && b.day_start ? cellsChart(b.soc, b.day_start, b.day_end, cbox.clientWidth) : '<p class="empty">Laden…</p>';
+      if (box) box.innerHTML = b?.soc && b.day_start
+        ? socChart(b.soc, b.day_start, b.day_end, box.clientWidth, { axis: false }) + cellsChart(b.soc, b.day_start, b.day_end, box.clientWidth, { strip: true })
+        : '<p class="empty">Laden…</p>';
     } };
   },
   huis() {
@@ -468,14 +467,38 @@ const SHEETS = {
   },
   socdag() {
     const sm = state.battery?.summary;
+    const pts = (state.battery?.soc || []).filter((r) => isNum(r.cells_w));
+    const peak = (sign) => pts.reduce((m, r) => (sign * r.cells_w > (m ? sign * m.cells_w : 0) ? r : m), null);
+    const dis = peak(1), chg = peak(-1);
     return { title: "Laadniveau vandaag", body: rows([
-      ["Wat", "Laadniveau sinds middernacht, per 5 minuten."],
+      ["Wat", "Laadniveau sinds middernacht, per 5 minuten, met daaronder hoe hard de cellen laden of ontladen."],
+      ["Vermogen", "onder het laadniveau: boven de lijn ontladen (rood), onder de lijn laden (groen), gemiddeld per 5 minuten (een korte piek valt dus lager uit)"],
+      ["Hoogste", pts.length ? `laden ${chg ? `${plain(power(-chg.cells_w))} om ${hm(chg.time)}` : "—"} · ontladen ${dis ? `${plain(power(dis.cells_w))} om ${hm(dis.time)}` : "—"}` : "—"],
       ["Kleuren", "groen vanaf 50 %, oranje van 20 tot 50 %, rood onder 20 %; elk stuk van de lijn heeft de kleur van zijn eigen hoogte"],
       ["Gestippeld", "onder- en bovengrens uit de Anker-app; onder de ondergrens ontlaadt ze niet"],
       ["Vandaag", sm && isNum(sm.min_soc) ? `laagste ${fmt[0].format(sm.min_soc)}%, hoogste ${fmt[0].format(sm.max_soc)}%` : "—"],
       ["Periode", "vandaag 00:00 – nu, elke minuut bijgewerkt"],
+      ["Berekening", "vermogen: het gemiddelde van de cellen per 5 minuten, dezelfde meting als Vermogen cellen en als Laden en ontladen in Grafana"],
       ["Bron", "thuisbatterij"],
     ]) + link("battery", "Laadniveau in Grafana") };
+  },
+  hbatterij() {
+    const h = state.hist.data, b = h?.battery;
+    const d = h?.unit === "day" ? 2 : 1, k = (x) => (isNum(x) ? `${fmt[d].format(x)} kWh` : "—");
+    const days = histBatteryDays(h), inKwh = b ? (b.pv_kwh ?? 0) + (b.socket_kwh ?? 0) : 0;
+    return { title: `Batterij · ${h ? histLabel(h) : "—"}`, body: rows([
+      ["Wat", "Wat de batterij in deze periode laadde en afgaf, en wat er onderweg verloren ging."],
+      ["Geladen", b ? `${k(b.charged_kwh)} de cellen in${isNum(b.socket_kwh) && b.socket_kwh >= 0.05 ? `, waarvan ${k(b.socket_kwh)} uit het stopcontact` : ""}` : "—"],
+      ["Ontladen", b ? `${k(b.discharged_kwh)} uit de cellen` : "—"],
+      ["Naar het huis", b ? `${k(b.ac_out_kwh)}: wat het apparaat aan het huis leverde, zon en cellen samen (daarom meer dan ontladen)${h.unit !== "day" && days >= 1.5 ? `; gemiddeld ${fmt[2].format(b.ac_out_kwh / days)} kWh per dag` : ""}` : "—"],
+      ["Zon in", b ? k(b.pv_kwh) : "—"],
+      ["Verlies bij omzetten", b ? `${k(b.loss_kwh)}${inKwh >= 0.5 ? ` (${fmt[0].format((b.loss_kwh / inKwh) * 100)}% van zon en stopcontact samen)` : ""}` : "—"],
+      ["Volle cycli", b && isNum(b.rated_kwh) ? `${fmt[h.unit === "day" ? 2 : 1].format(b.charged_kwh / b.rated_kwh)} (geladen ÷ ${fmt[1].format(b.rated_kwh)} kWh)` : "—"],
+      ["Vorig jaar", "nog geen: de batterij is er sinds november 2026"],
+      ["Periode", h?.running ? "tot nu" : "de hele periode"],
+      ["Berekening", "geladen en ontladen uit de tellers van de batterij; stopcontact en naar het huis uit de dagcijfers; verlies = zon in + stopcontact in + ontladen − geladen − naar het huis. De tellers lopen in stappen van 0,1 kWh, dus op één dag is het verlies grof. Dezelfde berekening als Verlies bij omzetten op Batterij en Omzettingsverlies in Grafana."],
+      ["Bron", "thuisbatterij"],
+    ]) + link("battery", "Batterij in Grafana") };
   },
   verlies() {
     const sm = state.battery?.summary, ok = sm && isNum(sm.loss_30d_kwh);
@@ -525,20 +548,6 @@ const SHEETS = {
       ["Berekening", "opgewekt per dag uit de dagtotalen; een dag boven 45 kWh telt niet (meetfout). Beste maand = de dagen van die maand opgeteld. Dezelfde berekening als Records in Grafana."],
       ["Bron", "zonnepanelen, dagtotalen"],
     ]) + link("period", "Records in Grafana") };
-  },
-  celdag() {
-    const pts = (state.battery?.soc || []).filter((r) => isNum(r.cells_w));
-    const peak = (sign) => pts.reduce((m, r) => (sign * r.cells_w > (m ? sign * m.cells_w : 0) ? r : m), null);
-    const dis = peak(1), chg = peak(-1), t = todayData();
-    return { title: "Laden en ontladen vandaag", body: rows([
-      ["Wat", "Hoe hard de cellen laden of ontladen, sinds middernacht."],
-      ["Lezen", "boven de lijn ontladen (rood), onder de lijn laden (groen)"],
-      ["Vandaag", t && isNum(t.battery_charged_kwh) ? `geladen ${num(t.battery_charged_kwh)} kWh · ontladen ${num(t.battery_discharged_kwh)} kWh` : "—"],
-      ["Hoogste", pts.length ? `laden ${chg ? `${plain(power(-chg.cells_w))} om ${hm(chg.time)}` : "—"} · ontladen ${dis ? `${plain(power(dis.cells_w))} om ${hm(dis.time)}` : "—"}` : "—"],
-      ["Periode", "vandaag 00:00 – nu, gemiddeld per 5 minuten (een korte piek valt dus lager uit), elke minuut bijgewerkt"],
-      ["Berekening", "het vermogen van de cellen, gemiddeld per 5 minuten: dezelfde meting als Vermogen cellen en als Laden en ontladen in Grafana"],
-      ["Bron", "thuisbatterij"],
-    ]) + link("battery", "Laden en ontladen in Grafana") };
   },
   sindsnieuw() {
     const sm = state.battery?.summary;

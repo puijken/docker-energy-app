@@ -350,10 +350,12 @@ const EFF_PATHS = [
 // Charge level over today as an SVG line: 00:00 – 24:00 on x (23 or 25 hours on a clock change
 // day), 0 – 100 % on y, the two limits as dashed steps. A gap of more than 15 minutes breaks the line.
 let socChartSeq = 0;
-export function socChart(rows, dayStart, dayEnd, width) {
+// opts.axis false: no time axis (the Batterij card draws cellsChart's strip under it with the hours)
+export function socChart(rows, dayStart, dayEnd, width, opts = {}) {
+  const axis = opts.axis !== false;
   // drawn at the card's own width, so the 12 px labels stay 12 px on a phone
   const W = Math.max(300, Math.round(width || 600)), H = Math.round(Math.min(240, Math.max(170, W * 0.36)));
-  const L = 38, R = 6, T = 10, B = 26;
+  const L = 38, R = 6, T = 10, B = axis ? 26 : 8;
   const t0 = new Date(dayStart).getTime(), t1 = new Date(dayEnd).getTime();
   const x = (t) => L + ((new Date(t).getTime() - t0) / (t1 - t0)) * (W - L - R);
   const y = (v) => T + (1 - v / 100) * (H - T - B);
@@ -361,7 +363,7 @@ export function socChart(rows, dayStart, dayEnd, width) {
   const gid = `soc${++socChartSeq}`;
   const grid = [0, 25, 50, 75, 100].map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="g"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" class="ax">${v}%</text>`).join("");
   const hours = Math.round((t1 - t0) / 3600000);
-  const ticks = [0, 6, 12, 18, hours].map((h) => `<text x="${x(t0 + h * 3600000)}" y="${H - 6}" text-anchor="${h === 0 ? "start" : h === hours ? "end" : "middle"}" class="ax">${String(h === hours ? 24 : h).padStart(2, "0")}:00</text>`).join("");
+  const ticks = !axis ? "" : [0, 6, 12, 18, hours].map((h) => `<text x="${x(t0 + h * 3600000)}" y="${H - 6}" text-anchor="${h === 0 ? "start" : h === hours ? "end" : "middle"}" class="ax">${String(h === hours ? 24 : h).padStart(2, "0")}:00</text>`).join("");
   // runs of [x, y] points per series; a gap of more than 15 minutes starts a new run
   const runs = (key) => {
     const out = []; let prev = null;
@@ -416,8 +418,9 @@ export function socChart(rows, dayStart, dayEnd, width) {
 // line discharging (red), below charging (green), like the Net chart and the sign of cells_w. Same
 // x axis as socChart, so the two line up when drawn under each other. Each side scales to its own
 // peak (at least 250 W), so a day without discharge keeps a small empty top half.
-export function cellsChart(rows, dayStart, dayEnd, width) {
-  const W = Math.max(300, Math.round(width || 600)), H = Math.round(Math.min(200, Math.max(150, W * 0.3)));
+export function cellsChart(rows, dayStart, dayEnd, width, opts = {}) {
+  // opts.strip: a short strip under socChart in the same card (same margins, so the hours line up)
+  const W = Math.max(300, Math.round(width || 600)), H = opts.strip ? Math.round(Math.min(130, Math.max(104, W * 0.2))) : Math.round(Math.min(200, Math.max(150, W * 0.3)));
   const L = 38, R = 6, T = 10, B = 26;
   const t0 = new Date(dayStart).getTime(), t1 = new Date(dayEnd).getTime();
   const pts = rows.filter((r) => isNum(r.cells_w));
@@ -475,9 +478,8 @@ export function renderBattery() {
   const b = state.battery;
   const s = b?.summary || null;
   const chart = $("[data-soc-chart]");
-  if (chart && b?.soc && b.day_start) chart.innerHTML = socChart(b.soc, b.day_start, b.day_end, chart.clientWidth);
-  const cells = $("[data-cells-chart]");
-  if (cells && b?.soc && b.day_start) cells.innerHTML = cellsChart(b.soc, b.day_start, b.day_end, cells.clientWidth);
+  if (chart && b?.soc && b.day_start) chart.innerHTML = socChart(b.soc, b.day_start, b.day_end, chart.clientWidth, { axis: false })
+    + cellsChart(b.soc, b.day_start, b.day_end, chart.clientWidth, { strip: true });
   setV("soc-range", s && isNum(s.min_soc) ? `vandaag ${fmt[0].format(s.min_soc)}–${fmt[0].format(s.max_soc)}%` : "");
   renderEfficiency(b?.efficiency);
   const t = todayData();
