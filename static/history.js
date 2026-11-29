@@ -3,7 +3,7 @@
 import { $, $$, eur, fmt, isNum, kwh, pct, SOC_GREEN, SOC_RED, state, TZ, unit, ymd } from "./util.js";
 import { setV } from "./home.js";
 import { refreshSheet } from "./sheets.js";
-import { daysAgo, dmy, dmyTs, socChart } from "./screens.js";
+import { cellsChart, daysAgo, dmy, dmyTs, socChart } from "./screens.js";
 import { dash, lineLg, sq } from "./detail.js";
 
 // ---------- Historie screen (/api/history: app_history(unit, date), rules in SQL) ----------
@@ -57,19 +57,45 @@ function slotLabel(h, i) {
   return String(new Date(Date.UTC(y, m - 1, d + i)).getUTCDate());
 }
 
+// Charged (below the line, green) and discharged (above, red) kWh per slot, as a strip under
+// socRangeChart: same margins and slots, so each day's bars sit under its charge-level bar. The
+// signs follow the Batterij screen's power strip (discharging above). rows: [{t, charged, discharged}].
+export function kwhStrip(h, rows, width, opts = {}) {
+  const n = slotCount(h);
+  const W = Math.max(300, Math.round(width || 600)), H = opts.low ? Math.round(Math.min(105, Math.max(95, W * 0.18))) : Math.round(Math.min(140, Math.max(110, W * 0.22)));
+  const L = 38, R = 6, T = 8, B = 24;
+  const nice = (v) => [0.5, 1, 2, 3, 5, 7.5, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300].find((s) => s >= v) ?? Math.ceil(v / 100) * 100;
+  const top = nice(Math.max(0.5, ...rows.map((r) => r.discharged || 0))), bot = nice(Math.max(0.5, ...rows.map((r) => r.charged || 0)));
+  const y = (v) => T + ((top - v) / (top + bot)) * (H - T - B);
+  const slotW = (W - L - R) / n, cx = (i) => L + slotW * (i + 0.5), bw = Math.max(3, Math.min(18, slotW * 0.55));
+  const lab = (v) => fmt[v < 1 ? 1 : 0].format(v);
+  const grid = [[top, lab(top)], [0, "0"], [-bot, lab(bot)]].map(([v, t]) => `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="g"${v === 0 ? ' style="stroke:var(--muted)"' : ""}/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" class="ax">${t}</text>`).join("");
+  const bars = rows.map((r) => {
+    const i = slotOf(h, r.t, h.start);
+    if (i < 0 || i >= n) return "";
+    const x = (cx(i) - bw / 2).toFixed(1), rx = Math.min(3, bw / 3).toFixed(1);
+    const up = isNum(r.discharged) && r.discharged > 0 ? `<rect x="${x}" y="${y(r.discharged).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(0) - y(r.discharged)).toFixed(1)}" rx="${rx}" fill="var(--uit)"/>` : "";
+    const dn = isNum(r.charged) && r.charged > 0 ? `<rect x="${x}" y="${y(0).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(-r.charged) - y(0)).toFixed(1)}" rx="${rx}" fill="var(--eigen)"/>` : "";
+    const hit = `<rect x="${(cx(i) - slotW / 2).toFixed(1)}" y="${T}" width="${slotW.toFixed(1)}" height="${H - T - B}" fill="transparent"><title>${slotLabel(h, i)}: geladen ${fmt[1].format(r.charged ?? 0)} · ontladen ${fmt[1].format(r.discharged ?? 0)} kWh</title></rect>`;
+    return up + dn + hit;
+  }).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" role="img">${grid}${bars}${slotTicks(h, n, cx, W, H)}</svg>`;
+}
+
 // The battery's charge level over a week, month or year: per day (per month for a year) a bar from
 // the lowest to the highest level, coloured by height like the Batterij chart (socColor).
-function socRangeChart(h, ranges, width) {
+// opts.axis false: no slot labels (kwhStrip under it carries them); opts.low: a lower chart (Batterij's 30 days)
+export function socRangeChart(h, ranges, width, opts = {}) {
+  const axis = opts.axis !== false;
   const n = slotCount(h);
-  const W = Math.max(300, Math.round(width || 600)), H = Math.round(Math.min(200, Math.max(150, W * 0.3)));
-  const L = 38, R = 6, T = 10, B = 24;
+  const W = Math.max(300, Math.round(width || 600)), H = opts.low ? Math.round(Math.min(115, Math.max(100, W * 0.2))) : Math.round(Math.min(200, Math.max(150, W * 0.3)));
+  const L = 38, R = 6, T = 10, B = axis ? 24 : 8;
   const y = (v) => T + (1 - v / 100) * (H - T - B);
   const slotW = (W - L - R) / n, cx = (i) => L + slotW * (i + 0.5);
   const bw = Math.max(3, Math.min(18, slotW * 0.55));
   const grid = [0, 25, 50, 75, 100].map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="g"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" class="ax">${v}%</text>`).join("");
   const every = h.bucket === "month" ? (W < 420 ? 2 : 1) : h.unit === "week" ? 1 : W < 420 ? 7 : 5;
-  const ticks = Array.from({ length: n }, (_, i) => i).filter((i) => h.unit === "month" ? (i === 0 || (i + 1) % every === 0) : i % every === 0)
-    .map((i) => `<text x="${cx(i)}" y="${H - 6}" text-anchor="middle" class="ax">${slotLabel(h, i)}</text>`).join("");
+  const ticks = !axis ? "" : slotTicks(h, n, cx, W, H);
   const off = (v) => ((1 - v / 100) * 100).toFixed(1);
   const st = (o, c) => `<stop offset="${o}%" stop-color="var(${c})"/>`;
   const grad = `<linearGradient id="hsocg" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${y(100)}" y2="${y(0)}">${st(0, "--ok")}${st(off(SOC_GREEN), "--ok")}${st(off(SOC_GREEN), "--warn")}${st(off(SOC_RED), "--warn")}${st(off(SOC_RED), "--bad")}${st(100, "--bad")}</linearGradient>`;
@@ -87,9 +113,12 @@ function renderHistSoc(h) {
   if (!box) return;
   const s = h?.soc;
   const hasDay = s?.unit === "day" && s.points?.length, hasRange = s && s.unit !== "day" && s.ranges?.length;
-  setV("h-soc-sub", s?.unit === "day" ? "per 5 minuten" : s?.unit === "year" ? "laagste – hoogste per maand" : "laagste – hoogste per dag");
-  if (hasDay) box.innerHTML = socChart(s.points, s.start, s.end, box.clientWidth);
-  else if (hasRange) box.innerHTML = socRangeChart(h, s.ranges, box.clientWidth);
+  setV("h-soc-sub", s?.unit === "day" ? "per 5 minuten" : s?.unit === "year" ? "per maand" : "per dag");
+  setV("h-soc-lg1", s?.unit === "day" ? "" : "laadniveau: laagste – hoogste");
+  setV("h-soc-lg2", s?.unit === "day" ? "kW, per 5 min" : "kWh");
+  // under the charge level: the cells' power (a day) or charged/discharged kWh per slot (app_history_soc, 078)
+  if (hasDay) box.innerHTML = socChart(s.points, s.start, s.end, box.clientWidth, { axis: false }) + cellsChart(s.points, s.start, s.end, box.clientWidth, { strip: true });
+  else if (hasRange) box.innerHTML = socRangeChart(h, s.ranges, box.clientWidth, { axis: false }) + kwhStrip(h, s.kwh || [], box.clientWidth);
   else {
     const before = s?.first && new Date(s.end) <= new Date(s.first);
     box.innerHTML = `<p class="empty">${!s ? "—" : before ? `Geen batterijgegevens: de metingen beginnen op ${dmyTs(s.first)}.` : "Geen batterijgegevens in deze periode."}</p>`;

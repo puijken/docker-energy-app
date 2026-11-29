@@ -241,6 +241,8 @@ class Hub:
                 "soc": await self._query_all("SELECT * FROM app_battery_soc_today"),
                 "summary": await self._query_one("SELECT * FROM app_battery_summary"),
                 "efficiency": await self._query_all("SELECT * FROM app_battery_efficiency"),
+                # the last 30 local days per day (078): charge level range, charged, discharged
+                "days": await self._query_all("SELECT * FROM app_battery_days"),
             }
             # the chart's x axis: local midnight to midnight (23 or 25 hours on a clock change)
             self.battery.update(await self._query_one(

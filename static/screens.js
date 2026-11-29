@@ -4,7 +4,7 @@ import { $, ago, esc, eur, fmt, hm, isNum, kwh, num, plain, power, SOC_GREEN, SO
   unit } from "./util.js";
 import { plugLabel, secondsBetween, setV, sources, warnings } from "./home.js";
 import { refreshSheet } from "./sheets.js";
-import { histChart, MONTHS, todayIso } from "./history.js";
+import { histChart, kwhStrip, MONTHS, socRangeChart, todayIso } from "./history.js";
 
 // ---------- Geld screen (/api/money: app_money(); the per-month chart reuses /api/history?unit=year) ----------
 state.money = null; state.moneyYear = null;
@@ -354,7 +354,8 @@ let socChartSeq = 0;
 export function socChart(rows, dayStart, dayEnd, width, opts = {}) {
   const axis = opts.axis !== false;
   // drawn at the card's own width, so the 12 px labels stay 12 px on a phone
-  const W = Math.max(300, Math.round(width || 600)), H = Math.round(Math.min(240, Math.max(170, W * 0.36)));
+  // without its own axis it sits on cellsChart's strip: lower, so the pair isn't taller than the card next to it
+  const W = Math.max(300, Math.round(width || 600)), H = axis ? Math.round(Math.min(240, Math.max(170, W * 0.36))) : Math.round(Math.min(180, Math.max(150, W * 0.28)));
   const L = 38, R = 6, T = 10, B = axis ? 26 : 8;
   const t0 = new Date(dayStart).getTime(), t1 = new Date(dayEnd).getTime();
   const x = (t) => L + ((new Date(t).getTime() - t0) / (t1 - t0)) * (W - L - R);
@@ -480,6 +481,13 @@ export function renderBattery() {
   const chart = $("[data-soc-chart]");
   if (chart && b?.soc && b.day_start) chart.innerHTML = socChart(b.soc, b.day_start, b.day_end, chart.clientWidth, { axis: false })
     + cellsChart(b.soc, b.day_start, b.day_end, chart.clientWidth, { strip: true });
+  // the last 30 days (b.days: per local day lowest/highest level, charged, discharged), Historie's charts
+  const b30 = $("[data-b30-chart]");
+  if (b30 && b?.days?.length) {
+    const end = new Date(b.day_start), start = new Date(end.getTime() - 29 * 86400000);
+    const h30 = { bucket: "day", unit: "month", start: start.toISOString(), end: new Date(end.getTime() + 86400000).toISOString() };
+    b30.innerHTML = socRangeChart(h30, b.days.map((r) => ({ t: r.t, min: r.min, max: r.max })), b30.clientWidth, { axis: false, low: true }) + kwhStrip(h30, b.days, b30.clientWidth, { low: true });
+  }
   setV("soc-range", s && isNum(s.min_soc) ? `vandaag ${fmt[0].format(s.min_soc)}–${fmt[0].format(s.max_soc)}%` : "");
   renderEfficiency(b?.efficiency);
   const t = todayData();
@@ -494,7 +502,7 @@ export function renderBattery() {
   setV("verlies", s && isNum(s.loss_30d_kwh) ? kwh(s.loss_30d_kwh) : "—");
   setV("verlies-sub", s && isNum(s.loss_30d_kwh) && s.loss_in_30d_kwh > 0 ? `laatste 30 dagen · ${fmt[0].format((s.loss_30d_kwh / s.loss_in_30d_kwh) * 100)}% van wat erin ging` : "laatste 30 dagen");
   setV("standby", s && isNum(s.standby_w_30d) ? unit(fmt[1].format(s.standby_w_30d), "W") : "—");
-  setV("standby-sub", s && isNum(s.standby_w_30d) ? "gemiddeld als ze stilstaat · laatste 30 dagen" : "laatste 30 dagen");
+  setV("standby-sub", "als ze stilstaat · 30 dagen");
   setV("temp-range", s && isNum(s.temp_min_c) ? `${fmt[0].format(s.temp_min_c)}–${fmt[0].format(s.temp_max_c)}<small>°C</small>` : "—");
 }
 

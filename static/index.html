@@ -173,8 +173,9 @@
         <a class="more" data-hlink hidden>Deze periode in Grafana ›</a>
       </section>
       <section class="card" aria-labelledby="h-hsoc">
-        <h2 id="h-hsoc">Laadniveau batterij <em data-v="h-soc-sub">%</em></h2>
-        <button type="button" class="chart" data-sheet="hsoc" aria-label="Laadniveau van de batterij in deze periode" data-hsoc></button>
+        <h2 id="h-hsoc">Batterij <em data-v="h-soc-sub"></em></h2>
+        <button type="button" class="chart" data-sheet="hsoc" aria-label="Laadniveau, laden en ontladen van de batterij in deze periode" data-hsoc></button>
+        <p class="legend"><span data-v="h-soc-lg1"></span><span><i class="sq" style="--c:var(--uit)"></i>ontladen</span><span><i class="sq" style="--c:var(--eigen)"></i>laden</span><span data-v="h-soc-lg2"></span></p>
       </section>
     </div>
   </main>
@@ -334,14 +335,20 @@
 
       <section class="card" aria-labelledby="h-gez">
         <h2 id="h-gez">Gezondheid</h2>
-        <div class="kpis">
+        <div class="kpis kpis3">
           <button type="button" class="kpi" data-sheet="gezondheid"><span class="l">Gezondheid (SOH)</span><span class="val" data-v="soh">—</span><span class="sub">zoals de batterij meldt</span></button>
           <button type="button" class="kpi" data-sheet="gezondheid"><span class="l">Capaciteit</span><span class="val" data-v="rated">—</span><span class="sub">volgens de batterij</span></button>
           <button type="button" class="kpi" data-sheet="cycli"><span class="l">Volle cycli</span><span class="val" data-v="cycli">—</span><span class="sub">sinds nieuw</span></button>
           <button type="button" class="kpi" data-sheet="temperatuur"><span class="l">Temperatuur vandaag</span><span class="val" data-v="temp-range">—</span></button>
-          <button type="button" class="kpi wide" data-sheet="standby"><span class="l">Stand-byverbruik</span><span class="val" data-v="standby">—</span><span class="sub" data-v="standby-sub"></span></button>
+          <button type="button" class="kpi" data-sheet="standby"><span class="l">Stand-byverbruik</span><span class="val" data-v="standby">—</span><span class="sub" data-v="standby-sub"></span></button>
         </div>
         <a class="more" data-link="tech" hidden>Batterij in Techniek ›</a>
+      </section>
+
+      <section class="card" aria-labelledby="h-b30">
+        <h2 id="h-b30">Laatste 30 dagen <em>per dag</em></h2>
+        <button type="button" class="chart" data-sheet="b30" aria-label="Laadniveau, laden en ontladen per dag, laatste 30 dagen" data-b30-chart></button>
+        <p class="legend"><span>laadniveau: laagste – hoogste</span><span><i class="sq" style="--c:var(--uit)"></i>ontladen</span><span><i class="sq" style="--c:var(--eigen)"></i>laden</span><span>kWh</span></p>
       </section>
     </div>
 
