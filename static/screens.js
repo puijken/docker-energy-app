@@ -1,6 +1,6 @@
 // Geld, Contracten, Meer and Batterij screens.
 
-import { $, ago, esc, eur, fmt, hm, isNum, kwh, num, plain, SOC_GREEN, SOC_RED, socColor, state, todayData, TZ,
+import { $, ago, esc, eur, fmt, hm, isNum, kwh, num, plain, power, SOC_GREEN, SOC_RED, socColor, state, todayData, TZ,
   unit } from "./util.js";
 import { plugLabel, secondsBetween, setV, sources, warnings } from "./home.js";
 import { refreshSheet } from "./sheets.js";
@@ -388,6 +388,49 @@ export function socChart(rows, dayStart, dayEnd, width) {
   </svg>`;
 }
 
+// Battery power over today (app_battery_soc_today.cells_w, 075): the average of battery_power per 5
+// minutes, Grafana's "Laden en ontladen" query and the column behind "Vermogen cellen". Above the
+// line discharging (red), below charging (green), like the Net chart and the sign of cells_w. Same
+// x axis as socChart, so the two line up when drawn under each other. Each side scales to its own
+// peak (at least 250 W), so a day without discharge keeps a small empty top half.
+export function cellsChart(rows, dayStart, dayEnd, width) {
+  const W = Math.max(300, Math.round(width || 600)), H = Math.round(Math.min(200, Math.max(150, W * 0.3)));
+  const L = 38, R = 6, T = 10, B = 26;
+  const t0 = new Date(dayStart).getTime(), t1 = new Date(dayEnd).getTime();
+  const pts = rows.filter((r) => isNum(r.cells_w));
+  const nice = (v) => [250, 500, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 5000, 6000, 8000].find((s) => s >= v) ?? Math.ceil(v / 1000) * 1000;
+  const top = nice(Math.max(250, ...pts.map((r) => r.cells_w))), bot = nice(Math.max(250, ...pts.map((r) => -r.cells_w)));
+  const x = (t) => L + ((new Date(t).getTime() - t0) / (t1 - t0)) * (W - L - R);
+  const y = (v) => T + ((top - v) / (top + bot)) * (H - T - B);
+  const f1 = (n) => n.toFixed(1);
+  // kW without the unit (in the legend): "0,25" and "2,5" fit the 38 px margin socChart also uses
+  const lab = (v) => fmt[v % 1000 === 0 ? 0 : v % 500 === 0 ? 1 : 2].format(v / 1000);
+  const grid = [[top, lab(top)], [0, "0"], [-bot, lab(bot)]]
+    .map(([v, t]) => `<line x1="${L}" x2="${W - R}" y1="${f1(y(v))}" y2="${f1(y(v))}" class="g"${v === 0 ? ' style="stroke:var(--muted)"' : ""}/><text x="${L - 6}" y="${f1(y(v) + 4)}" text-anchor="end" class="ax">${t}</text>`).join("");
+  const hours = Math.round((t1 - t0) / 3600000);
+  const ticks = [0, 6, 12, 18, hours].map((h) => `<text x="${x(t0 + h * 3600000)}" y="${H - 6}" text-anchor="${h === 0 ? "start" : h === hours ? "end" : "middle"}" class="ax">${String(h === hours ? 24 : h).padStart(2, "0")}:00</text>`).join("");
+  // runs split at gaps of more than 15 minutes; each run filled to the zero line, once clipped to the
+  // discharge side and once to the charge side
+  const runs = []; let prev = null;
+  for (const r of pts) {
+    if (!prev || new Date(r.time) - new Date(prev.time) > 15 * 60000) runs.push([]);
+    runs[runs.length - 1].push(r); prev = r;
+  }
+  const area = (clip) => runs.map((rs) => `M${f1(x(rs[0].time))} ${f1(y(0))}${rs.map((r) => `L${f1(x(r.time))} ${f1(y(clip(r.cells_w)))}`).join("")}L${f1(x(rs[rs.length - 1].time))} ${f1(y(0))}Z`).join("");
+  const empty = pts.length ? "" : `<text x="${(L + W - R) / 2}" y="${f1(y(0) - 8)}" text-anchor="middle" class="ax">—: nog geen metingen vandaag</text>`;
+  const what = (w) => (Math.abs(w) <= 10 ? "rust" : `${w > 0 ? "ontlaadt" : "laadt"} ${plain(power(Math.abs(w)))}`);
+  const hits = pts.map((r, i) => {
+    const px = x(r.time), a = i ? (x(pts[i - 1].time) + px) / 2 : Math.max(L, px - 3), b = i < pts.length - 1 ? (px + x(pts[i + 1].time)) / 2 : Math.min(W - R, px + 3);
+    return `<rect x="${f1(a)}" y="${T}" width="${f1(Math.max(0.5, b - a))}" height="${H - T - B}" fill="transparent"><title>${hm(r.time)} · ${what(r.cells_w)}</title></rect>`;
+  }).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Laden en ontladen vandaag">
+    ${grid}${ticks}
+    <path d="${area((v) => Math.max(v, 0))}" fill="var(--uit)" fill-opacity=".75"/>
+    <path d="${area((v) => Math.min(v, 0))}" fill="var(--eigen)" fill-opacity=".75"/>
+    ${empty}${hits}
+  </svg>`;
+}
+
 function renderEfficiency(rows) {
   const box = $("[data-eff]");
   if (!box) return;
@@ -407,6 +450,8 @@ export function renderBattery() {
   const s = b?.summary || null;
   const chart = $("[data-soc-chart]");
   if (chart && b?.soc && b.day_start) chart.innerHTML = socChart(b.soc, b.day_start, b.day_end, chart.clientWidth);
+  const cells = $("[data-cells-chart]");
+  if (cells && b?.soc && b.day_start) cells.innerHTML = cellsChart(b.soc, b.day_start, b.day_end, cells.clientWidth);
   setV("soc-range", s && isNum(s.min_soc) ? `vandaag ${fmt[0].format(s.min_soc)}–${fmt[0].format(s.max_soc)}%` : "");
   renderEfficiency(b?.efficiency);
   const t = todayData();
