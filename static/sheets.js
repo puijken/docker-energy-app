@@ -27,7 +27,7 @@ const FOLD = {
   hbenut: ["Berekening", "Per uur"], hnet: ["Berekening", "Per uur"], hrekening: ["Berekening", "Per uur"],
   hgas: ["Berekening", "Per uur"], hgraad: ["Berekening", "Per uur"], hgpg: ["Berekening", "Per uur"],
   hsoc: ["Kleuren"], socdag: ["Kleuren"], verlies: ["Berekening"], standby: ["Berekening"],
-  mstekjaar: ["Berekening"], records: ["Berekening"], hbatterij: ["Berekening"], sindsnieuw: ["Berekening"], celrendement: ["Berekening"],
+  mstekjaar: ["Berekening"], records: ["Berekening"], hbatterij: ["Berekening"], b30: ["Berekening"], sindsnieuw: ["Berekening"], celrendement: ["Berekening"],
   mbasis: ["Berekening", "Auto herkend", "Per maand", "Tot de batterij"], contract: ["Berekening"],
 };
 let foldSheet = null, foldRows = [], foldOpen = false;
@@ -497,6 +497,19 @@ const SHEETS = {
       ["Vorig jaar", "nog geen: de batterij is er sinds november 2026"],
       ["Periode", h?.running ? "tot nu" : "de hele periode"],
       ["Berekening", "geladen en ontladen uit de tellers van de batterij; stopcontact en naar het huis uit de dagcijfers; verlies = zon in + stopcontact in + ontladen − geladen − naar het huis. De tellers lopen in stappen van 0,1 kWh, dus op één dag is het verlies grof. Dezelfde berekening als Verlies bij omzetten op Batterij en Omzettingsverlies in Grafana."],
+      ["Bron", "thuisbatterij"],
+    ]) + link("battery", "Batterij in Grafana") };
+  },
+  b30() {
+    const days = (state.battery?.days || []).filter((r) => isNum(r.charged) || isNum(r.discharged));
+    const sum = (k) => days.reduce((a, r) => a + (isNum(r[k]) ? r[k] : 0), 0);
+    const low = days.filter((r) => isNum(r.min) && r.min <= 20).length;
+    return { title: "Laatste 30 dagen", body: rows([
+      ["Wat", "Per dag het laagste en hoogste laadniveau, en daaronder wat de cellen die dag ontlaadden (rood, boven de lijn) en laadden (groen, onder de lijn)."],
+      ["Samen", days.length ? `geladen ${plain(kwh(sum("charged")))} · ontladen ${plain(kwh(sum("discharged")))} over ${days.length} dagen` : "—"],
+      ["Bijna leeg", days.length ? `${low} van de ${days.length} dagen kwam ze op 20 % of lager` : "—"],
+      ["Periode", "de laatste 30 dagen, vandaag tot het laatste hele uur"],
+      ["Berekening", "geladen en ontladen uit de tellers van de batterij per dag; laadniveau het laagste en hoogste uurcijfer. Dezelfde dagcijfers als op Historie."],
       ["Bron", "thuisbatterij"],
     ]) + link("battery", "Batterij in Grafana") };
   },

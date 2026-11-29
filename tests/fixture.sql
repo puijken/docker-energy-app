@@ -148,6 +148,14 @@ FROM p, m;
 $f$;
 GRANT EXECUTE ON FUNCTION app_history(text, date) TO energy_app;
 
+-- The last 30 days per day, the shape of the real app_battery_days (078): made-up levels and kWh.
+CREATE VIEW app_battery_days AS
+SELECT d AS t, 20::double precision AS "min", 80::double precision AS "max",
+       2.5::double precision AS charged, 2.25::double precision AS discharged
+FROM smoke_mode m, generate_series(date_trunc('day', now()) - interval '29 days', date_trunc('day', now()), interval '1 day') AS d
+WHERE NOT m.empty
+ORDER BY d;
+
 -- The battery's charge level for the same period, the shape of the real app_history_soc(): a day
 -- has 5-minute points, longer periods a made-up 30-90 % range per day (per month for a year).
 CREATE FUNCTION app_history_soc(p_unit text, p_anchor date) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER AS $f$
@@ -157,9 +165,12 @@ WITH p AS (
     FROM (SELECT date_trunc(p_unit, p_anchor::timestamptz) AS s) x
 ), m AS (SELECT empty FROM smoke_mode)
 SELECT jsonb_build_object('unit', u, 'start', s, 'end', e, 'first', CASE WHEN NOT m.empty THEN '2026-01-01T00:00:00+01:00'::timestamptz END,
-    'points', CASE WHEN m.empty OR u <> 'day' THEN '[]'::jsonb ELSE (SELECT jsonb_agg(jsonb_build_object('time', t, 'soc', 60, 'charge_limit_soc', 100, 'discharge_limit_soc', 10) ORDER BY t)
+    'points', CASE WHEN m.empty OR u <> 'day' THEN '[]'::jsonb ELSE (SELECT jsonb_agg(jsonb_build_object('time', t, 'soc', 60, 'charge_limit_soc', 100, 'discharge_limit_soc', 10, 'cells_w', -400) ORDER BY t)
                                                   FROM generate_series(s, least(e, now()) - interval '5 minutes', interval '5 minutes') AS t) END,
     'ranges', CASE WHEN m.empty OR u = 'day' THEN '[]'::jsonb ELSE (SELECT jsonb_agg(jsonb_build_object('t', t, 'min', 30, 'max', 90) ORDER BY t)
+                                                  FROM generate_series(s, least(e, now()) - interval '1 hour', CASE u WHEN 'year' THEN interval '1 month' ELSE interval '1 day' END) AS t) END,
+    -- 078: charged/discharged per day (per month for a year)
+    'kwh', CASE WHEN m.empty OR u = 'day' THEN '[]'::jsonb ELSE (SELECT jsonb_agg(jsonb_build_object('t', t, 'charged', 2.5, 'discharged', 2.25) ORDER BY t)
                                                   FROM generate_series(s, least(e, now()) - interval '1 hour', CASE u WHEN 'year' THEN interval '1 month' ELSE interval '1 day' END) AS t) END)
 FROM p, m;
 $f$;
@@ -349,4 +360,4 @@ $f$;
 GRANT EXECUTE ON FUNCTION app_solar() TO energy_app;
 
 GRANT SELECT ON app_live, app_today, app_battery_savings_today, app_forecast, app_solar_live,
-                app_battery_soc_today, app_battery_summary, app_battery_efficiency TO energy_app;
+                app_battery_soc_today, app_battery_summary, app_battery_efficiency, app_battery_days TO energy_app;
