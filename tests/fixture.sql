@@ -107,13 +107,13 @@ SELECT b.band, b.label,
        CASE WHEN NOT m.empty THEN b.solar END::double precision AS solar,
        CASE WHEN NOT m.empty THEN b.battery END::double precision AS battery,
        CASE WHEN NOT m.empty THEN b.socket END::double precision AS socket,
-       NULL::double precision AS direct
+       CASE WHEN NOT m.empty THEN b.direct END::double precision AS direct
 FROM smoke_mode m,
-     (VALUES (0, '< 250 W', NULL, 0.771, NULL), (1, '250–500 W', 0.715, 0.842, NULL),
-             (2, '500–750 W', 0.834, NULL, NULL), (3, '750 W – 1 kW', 0.873, NULL, 0.909),
-             (4, '1 – 1,5 kW', 0.904, NULL, NULL), (5, '1,5 – 2 kW', 0.936, NULL, NULL),
-             (6, '2 – 2,5 kW', NULL, NULL, NULL), (7, '2,5 – 3 kW', NULL, NULL, NULL),
-             (8, '> 3 kW', NULL, NULL, NULL)) AS b(band, label, solar, battery, socket)
+     (VALUES (0, '< 250 W', NULL, 0.771, NULL, 0.853), (1, '250–500 W', 0.715, 0.842, NULL, 0.936),
+             (2, '500–750 W', 0.834, NULL, NULL, 0.938), (3, '750 W – 1 kW', 0.873, NULL, 0.909, 0.950),
+             (4, '1 – 1,5 kW', 0.904, NULL, NULL, NULL), (5, '1,5 – 2 kW', 0.936, NULL, NULL, NULL),
+             (6, '2 – 2,5 kW', NULL, NULL, NULL, NULL), (7, '2,5 – 3 kW', NULL, NULL, NULL, NULL),
+             (8, '> 3 kW', NULL, NULL, NULL, NULL)) AS b(band, label, solar, battery, socket, direct)
 ORDER BY b.band;
 
 -- Historie: the same JSON shape as the real app_history(unit, anchor), with made-up numbers:

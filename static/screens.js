@@ -343,8 +343,9 @@ const EFF_PATHS = [
   ["solar", "Zon → batterij + huis", "var(--zon)"],
   ["battery", "Batterij → huis", "var(--bat)"],
   ["socket", "Stopcontact → batterij", "var(--uit)"],
-  // No "Zon → huis (batterij vol)": in standby the battery reports its AC output as exactly its PV
-  // power, so that ratio is ~100 % by construction, not a measurement.
+  // battery idle (full or at its reserve): AC output ÷ the strings' V × A (079), not ÷ the PV register,
+  // which in standby equals the AC output
+  ["direct", "Zon → huis", "var(--eigen)"],
 ];
 
 // Charge level over today as an SVG line: 00:00 – 24:00 on x (23 or 25 hours on a clock change

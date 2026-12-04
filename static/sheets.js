@@ -589,8 +589,9 @@ const SHEETS = {
       ["Zon → batterij + huis", "(in de cellen + naar het huis) ÷ zon, tijdens laden uit zon"],
       ["Batterij → huis", "naar het huis ÷ uit de cellen, tijdens ontladen zonder zon"],
       ["Stopcontact → batterij", "in de cellen ÷ uit het stopcontact, tijdens laden van het net"],
+      ["Zon → huis", "naar het huis ÷ zon (spanning × stroom van de panelen), terwijl de batterij stilstaat (vol of op haar reserve)"],
       ["Gemiddeld", (() => { const sm = state.battery?.summary; const p = (k) => (isNum(sm?.[k]) ? `${fmt[0].format(sm[k] * 100)}%` : "—");
-        return sm ? `zon → batterij + huis ${p("eff_solar_30d")} · batterij → huis ${p("eff_battery_30d")} · stopcontact → batterij ${p("eff_socket_30d")} (alle banden samen)` : "—"; })()],
+        return sm ? `zon → batterij + huis ${p("eff_solar_30d")} · batterij → huis ${p("eff_battery_30d")} · stopcontact → batterij ${p("eff_socket_30d")} · zon → huis ${p("eff_direct_30d")} (alle banden samen)` : "—"; })()],
       ["Periode", "laatste 30 dagen; een band telt pas vanaf 5 minuten metingen"],
       ["Bron", "thuisbatterij, metingen om de paar seconden"],
     ]) + link("battery", "Rendement in Grafana") };
