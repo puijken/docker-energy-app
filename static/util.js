@@ -7,6 +7,10 @@ export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&a
 export const fmt = {};
 for (const d of [0, 1, 2, 3, 4, 5]) fmt[d] = new Intl.NumberFormat("nl-NL", { minimumFractionDigits: d, maximumFractionDigits: d });
 export const isNum = (x) => typeof x === "number" && Number.isFinite(x);
+// Zon → batterij → huis over 30 days: sun → cells (the solar path) × in the cells (round trip at the cells)
+// × cells → house (the battery path), each measured; null while one is missing
+export const viaBattery = (sm) => (sm && isNum(sm.eff_solar_30d) && isNum(sm.cell_efficiency_30d) && isNum(sm.eff_battery_30d)
+  ? sm.eff_solar_30d * sm.cell_efficiency_30d * sm.eff_battery_30d : null);
 // Charge-level colours, shared by the battery bars (Thuis, Batterij) and the Laadniveau vandaag chart:
 // green from 50 %, amber from 20 %, red below.
 export const SOC_GREEN = 50, SOC_RED = 20;

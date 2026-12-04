@@ -1,6 +1,6 @@
 // Info sheets: one pop-up per tile, row texts, the "Hoe berekend" fold.
 
-import { $, clock, esc, eur, fmt, hm, isNum, kwh, num, pct, plain, power, state, todayData, todaySavings, TZ } from "./util.js";
+import { $, clock, esc, eur, fmt, hm, isNum, kwh, num, pct, plain, power, state, todayData, todaySavings, TZ, viaBattery } from "./util.js";
 import { approx, plugLabel, sources, warnings, weekday } from "./home.js";
 import { carChart, carHome, carLy, carNoData, drawHistChart, HIST_CHARTS, histBatteryDays, histChartBlock, histLabel, periodChart } from "./history.js";
 import { cellsChart, contractKey, contractPrices, dmy, dmyTs, eur0, KIND, monthChart, PLACE, price, socChart, watt,
@@ -26,7 +26,7 @@ const FOLD = {
   hopgewekt: ["Berekening", "Per uur"], hverbruik: ["Berekening", "Per uur"], hzelfv: ["Berekening", "Per uur"],
   hbenut: ["Berekening", "Per uur"], hnet: ["Berekening", "Per uur"], hrekening: ["Berekening", "Per uur"],
   hgas: ["Berekening", "Per uur"], hgraad: ["Berekening", "Per uur"], hgpg: ["Berekening", "Per uur"],
-  hsoc: ["Kleuren"], socdag: ["Kleuren"], verlies: ["Berekening"], standby: ["Berekening"],
+  hsoc: ["Kleuren"], socdag: ["Kleuren"], verlies: ["Berekening"], standby: ["Berekening"], zonvsbat: ["Berekening"],
   mstekjaar: ["Berekening"], records: ["Berekening"], hbatterij: ["Berekening"], b30: ["Berekening"], sindsnieuw: ["Berekening"], celrendement: ["Berekening"],
   mbasis: ["Berekening", "Auto herkend", "Per maand", "Tot de batterij"], contract: ["Berekening"],
 };
@@ -520,9 +520,22 @@ const SHEETS = {
       ["Laatste 30 dagen", ok ? `${plain(kwh(sm.loss_30d_kwh))}, gemiddeld ${plain(kwh(sm.loss_30d_kwh / 30, 2))} per dag` : "—"],
       ["Aandeel", ok && sm.loss_in_30d_kwh > 0 ? `${fmt[0].format((sm.loss_30d_kwh / sm.loss_in_30d_kwh) * 100)}% van wat erin ging (zon en stopcontact samen ${plain(kwh(sm.loss_in_30d_kwh))})` : "—"],
       ["Periode", "de laatste 30 volle dagen, tot en met gisteren"],
-      ["Berekening", "zon in + stopcontact in + uit de cellen − in de cellen − naar het huis. Zon en de cellen uit de tellers van de batterij, stopcontact en naar het huis uit de dagcijfers. Dezelfde berekening als Omzettingsverlies in Grafana."],
+      ["Berekening", "zon in + stopcontact in + uit de cellen − in de cellen − naar het huis. Zon: spanning × stroom van de panelen (vóór 14 november 2026 de zonteller van de batterij); de cellen uit de tellers van de batterij; stopcontact en naar het huis uit de dagcijfers. Dezelfde berekening als Omzettingsverlies in Grafana."],
       ["Bron", "thuisbatterij"],
     ]) + link("battery", "Verlies in Grafana") };
+  },
+  zonvsbat() {
+    const sm = state.battery?.summary, dir = sm?.eff_direct_30d, via = viaBattery(sm);
+    const p = (v) => (isNum(v) ? `${fmt[0].format(v * 100)}%` : "—");
+    return { title: "Zon meteen of via de batterij", body: rows([
+      ["Wat", "Welk deel van de energie van de panelen in huis aankomt: als je ze meteen gebruikt, of als ze eerst in de batterij gaat."],
+      ["Zon → huis", isNum(dir) ? `${p(dir)}: gemeten terwijl de batterij stilstaat (vol of op haar reserve)` : "—: nog geen 5 minuten metingen met de batterij stil"],
+      ["Zon → batterij → huis", isNum(via) ? `≈ ${p(via)} = zon → cellen ${p(sm.eff_solar_30d)} × in de cellen ${p(sm.cell_efficiency_30d)} × cellen → huis ${p(sm.eff_battery_30d)}` : "—"],
+      ["Verschil", isNum(dir) && isNum(via) ? `van elke 10 kWh zon die eerst in de batterij gaat, komt ≈ ${fmt[1].format((dir - via) * 10)} kWh minder in huis dan wanneer je ze meteen gebruikt` : "—"],
+      ["Periode", "laatste 30 dagen"],
+      ["Berekening", "zon = spanning × stroom van de panelen. Zon → huis: naar het huis ÷ zon. Zon → cellen: (in de cellen + naar het huis) ÷ zon tijdens laden uit zon; wat dan meteen naar het huis gaat zit erin, want apart komt dat te weinig voor. In de cellen: (eruit + verschil in opgeslagen) ÷ erin, uit de tellers van de batterij. Cellen → huis: naar het huis ÷ uit de cellen, tijdens ontladen zonder zon. Het stand-byverbruik telt niet mee (staat apart bij Gezondheid)."],
+      ["Bron", "thuisbatterij, metingen om de paar seconden"],
+    ]) + link("battery", "Rendement in Grafana") };
   },
   standby() {
     const sm = state.battery?.summary, ok = sm && isNum(sm.standby_w_30d);

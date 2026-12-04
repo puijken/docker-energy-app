@@ -256,6 +256,12 @@ body.walled .shell { display: none; }
 .eff-bars { display: grid; gap: 3px; min-width: 0; }
 .eff-bar { display: grid; grid-template-columns: 1fr 38px; gap: 8px; align-items: center; }
 .eff-bar > span { display: block; height: 9px; border-radius: 5px; background: var(--c); max-width: 100%; }
+.eff-cmp { display: grid; gap: 4px; width: 100%; margin: 0 0 12px; padding: 0 0 12px; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; position: relative; }
+.eff-cmp:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.eff-cmp-h { font-size: 12.5px; color: var(--muted); }
+.eff-cmp-r { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; margin-top: 4px; }
+.eff-cmp-r b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eff-cmp-bar > span { display: block; height: 9px; border-radius: 5px; background: var(--c); max-width: 100%; }
 .eff-bar b { font-size: 12.5px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
 .eff .empty { margin: 4px 0; color: var(--muted); font-size: 13px; }
 @media (max-width: 420px) { .kpis3 { grid-template-columns: 1fr 1fr; } }

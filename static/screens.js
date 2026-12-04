@@ -1,6 +1,6 @@
 // Geld, Contracten, Meer and Batterij screens.
 
-import { $, ago, esc, eur, fmt, hm, isNum, kwh, num, plain, power, SOC_GREEN, SOC_RED, socColor, state, todayData, TZ,
+import { $, ago, esc, eur, fmt, hm, isNum, kwh, num, plain, power, SOC_GREEN, SOC_RED, socColor, state, todayData, TZ, viaBattery,
   unit } from "./util.js";
 import { plugLabel, secondsBetween, setV, sources, warnings } from "./home.js";
 import { refreshSheet } from "./sheets.js";
@@ -468,12 +468,18 @@ function renderEfficiency(rows) {
   // each path's average over all bands (battery_path_efficiency, 076) next to its name
   const sm = state.battery?.summary;
   const avg = (k) => (isNum(sm?.[`eff_${k}_30d`]) ? ` · ${fmt[0].format(sm[`eff_${k}_30d`] * 100)}%` : "");
+  // what reaches the house of the sun's energy: straight away, or stored first (sheet zonvsbat)
+  const dir = sm?.eff_direct_30d, via = viaBattery(sm);
+  const cmpRow = (label, v, c, pre) => `<span class="eff-cmp-r"><span>${label}</span><b>${isNum(v) ? pre + fmt[0].format(v * 100) + "%" : "—"}</b></span>`
+    + (isNum(v) ? `<span class="eff-cmp-bar"><span style="--c:${c};width:${Math.max(0, Math.min(100, v * 100)).toFixed(1)}%"></span></span>` : "");
+  const cmp = isNum(dir) || isNum(via) ? `<button type="button" class="eff-cmp" data-sheet="zonvsbat"><span class="eff-cmp-h">Van de zon komt in huis</span>${
+    cmpRow("meteen: zon → huis", dir, "var(--eigen)", "")}${cmpRow("eerst opgeslagen: zon → batterij → huis", via, "var(--bat)", "≈ ")}</button>` : "";
   const legend = `<p class="legend">${used.map(([k, label, c]) => `<span><i class="sq" style="--c:${c}"></i>${label}${avg(k)}</span>`).join("")}</p>`;
   const body = bands.map((r) => `<button type="button" class="eff-row" data-sheet="rendement"><span class="eff-l">${esc(r.label)}</span><span class="eff-bars">${
     used.map(([k, label, c]) => isNum(r[k])
       ? `<span class="eff-bar" title="${label}"><span style="--c:${c};width:${Math.max(0, Math.min(100, r[k] * 100)).toFixed(1)}%"></span><b>${fmt[0].format(r[k] * 100)}%</b></span>`
       : "").join("")}</span></button>`).join("");
-  box.innerHTML = legend + body;
+  box.innerHTML = cmp + legend + body;
 }
 
 export function renderBattery() {
