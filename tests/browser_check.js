@@ -164,7 +164,8 @@ const run = async (part) => {
         where = `historie ${u} stekkers`;
         await press('[data-hwhat="plugs"]');
         const plugs = await page.evaluate(() => [...document.querySelectorAll('[data-hm]')].map((b) => b.dataset.hm));
-        if (plugs.length !== 3 || plugs[0] !== 'all') errors.push(`[${where}] rows: ${plugs}`);
+        const known = await page.evaluate(async (u) => (await (await fetch(`/api/history?unit=${u}`)).json()).data.plugs.plugs.length, u);
+        if (known < 2 || plugs.length !== known + 1 || plugs[0] !== 'all') errors.push(`[${where}] ${known} plugs, rows: ${plugs}`);
         for (const m of plugs) {
           where = `historie ${u} ${m}`;
           await press(`[data-hm="${m}"]`);
