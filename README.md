@@ -57,7 +57,10 @@ and Grafana. The dot at the top right of every screen is the status at a glance;
 
 ### Comparing in Historie
 
-"Vergelijk" turns the rows into tick boxes: everything ticked is drawn on one time axis, with a strip per unit (kWh, %, m³, €),
+"Vergelijk met" chooses the year the percentages, the grey line and the details compare with; it starts on the year before
+(`/api/history?…&back=N`, N years). A value the other year has for only part of the days says "niet compleet" instead of a change.
+
+"Meer waarden" turns the rows into tick boxes: everything ticked is drawn on one time axis, with a strip per unit (kWh, %, m³, €),
 never two scales in one chart. Two or more rows in a strip are lines, one is bars. Costs and battery have no figures per hour.
 
 ### On a tablet or a computer

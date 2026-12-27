@@ -77,6 +77,26 @@ let sheets = 0, screens = 0, wideScreens = 0;
     await page.evaluate(() => document.getElementById('hist-cmp').click());
     if (await page.evaluate(() => document.getElementById('hist-card').classList.contains('multi'))) errors.push(`[${where}] did not close`);
   };
+  // Vergelijk met: another year is asked for, named under the value and kept on the period before; then last year again.
+  const otherYear = async (name) => {
+    where = `${name} year`;
+    const pick = async (i) => { await page.evaluate((i) => { const s = document.getElementById('hist-vs'); s.selectedIndex = i; s.dispatchEvent(new Event('change')); }, i); await sleep(900); };
+    const read = () => page.evaluate(() => ({ year: document.getElementById('hist-vs').value, n: document.getElementById('hist-vs').options.length, card: document.getElementById('hist-card').textContent }));
+    await page.evaluate(() => document.querySelector('[data-hm="sun"]').click()); // battery and car don't name the year
+    const first = await read();
+    if (first.n < 3) { errors.push(`[${where}] ${first.n} years to choose from`); return; }
+    await pick(2);
+    const a = await read();
+    if (Number(a.year) !== Number(first.year) - 2) errors.push(`[${where}] chose ${Number(first.year) - 2}, shows ${a.year}`);
+    if (!a.card.includes(a.year) || /undefined|NaN|vorig jaar/.test(a.card)) errors.push(`[${where}] the chart's card doesn't name ${a.year}`);
+    await page.evaluate(() => document.getElementById('hist-prev').click());
+    await sleep(900);
+    if ((await read()).year !== a.year) errors.push(`[${where}] the year is not kept on the period before`);
+    await page.evaluate(() => document.getElementById('hist-next').click());
+    await sleep(900);
+    await pick(0);
+    if ((await read()).year !== first.year) errors.push(`[${where}] not back to ${first.year}`);
+  };
   // Back returns to the screen you came from; a page opened directly goes to the tab it belongs to.
   const at = () => page.evaluate(() => ({ screen: document.querySelector('main:not([hidden])').id.slice(4), tab: document.querySelector('.tab.on')?.dataset.screen, back: !document.getElementById('back').hidden }));
   const step = async (what, sel, screen, tab, back) => {
@@ -124,6 +144,7 @@ let sheets = 0, screens = 0, wideScreens = 0;
           await openAll('#hist-more');
         }
         await compare(`historie ${u}`, rows);
+        await otherYear(`historie ${u}`);
       }
       continue;
     }

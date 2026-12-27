@@ -73,6 +73,9 @@ check "hist day"   "/api/history?unit=day&date=2026-11-11" '"bucket":"hour"'
 check "soc month"  "/api/history?unit=month" '"ranges":[{'
 check "soc day"    "/api/history?unit=day&date=2026-11-11" '"charge_limit_soc":100'
 check "hist car"   "/api/history?unit=month" '"ly_net_eur":5.0'
+check "hist 3 back" "/api/history?unit=month&date=2026-11-11&back=3" '"ly_start":"2023-11-01'
+code="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/history?unit=month&back=x")"
+[ "$code" = "400" ] || fail "history with a bad year: expected 400, got $code"
 code="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/history?unit=decade")"
 [ "$code" = "400" ] || fail "history with a bad unit: expected 400, got $code"
 echo "ok   hist unit"

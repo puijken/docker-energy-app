@@ -255,10 +255,10 @@ class Hub:
                             "day_end": old.get("day_end")}
         self.battery_read_at = time.monotonic()
 
-    async def read_history(self, unit: str, anchor: dt.date) -> dict:
-        """One week, month or year for the Historie screen, from app_history() (all rules in SQL).
-        Cached per (unit, anchor) for HISTORY_MAX_AGE seconds; at most 32 entries."""
-        key = (unit, anchor)
+    async def read_history(self, unit: str, anchor: dt.date, back: int = 1) -> dict:
+        """One week, month or year for the Historie screen, from app_history() (all rules in SQL),
+        compared with the same period `back` years earlier. Cached per (unit, anchor, back) for HISTORY_MAX_AGE seconds; at most 32 entries."""
+        key = (unit, anchor, back)
         now = time.monotonic()
         hit = self.history.get(key)
         # a period that is still running changes every minute; a past one hardly at all
@@ -266,14 +266,14 @@ class Hub:
         if hit and now - hit[0] < max_age:
             return hit[1]
         try:
-            row = await self._query_one("SELECT app_history(%(u)s, %(a)s) AS h", {"u": unit, "a": anchor})
+            row = await self._query_one("SELECT app_history(%(u)s, %(a)s, %(b)s) AS h", {"u": unit, "a": anchor, "b": back})
             data = row["h"] if row else None
             if data is not None:
                 # the battery's charge level (035) and the car (039) for the same period: extras, read
                 # in their own try so a failing one leaves the rest of Historie standing
                 try:
-                    extra = await self._query_one("SELECT app_history_soc(%(u)s, %(a)s) AS s, app_history_car(%(u)s, %(a)s) AS c",
-                                                  {"u": unit, "a": anchor})
+                    extra = await self._query_one("SELECT app_history_soc(%(u)s, %(a)s) AS s, app_history_car(%(u)s, %(a)s, %(b)s) AS c",
+                                                  {"u": unit, "a": anchor, "b": back})
                     data["soc"], data["car"] = (extra["s"], extra["c"]) if extra else (None, None)
                 except Exception as exc:
                     log.warning("history extras failed: %s: %s", type(exc).__name__, exc)
@@ -455,7 +455,10 @@ async def api_history(request: Request) -> Response:
         anchor = dt.date.fromisoformat(request.query_params.get("date", "")) if request.query_params.get("date") else dt.date.today()
     except ValueError:
         return JSONResponse({"ok": False, "error": "date must be YYYY-MM-DD"}, status_code=400)
-    result = await hub.read_history(unit, anchor)
+    back = request.query_params.get("back", "1")
+    if not (back.isascii() and back.isdigit() and 1 <= int(back) <= 50):
+        return JSONResponse({"ok": False, "error": "back must be 1 to 50 (years)"}, status_code=400)
+    result = await hub.read_history(unit, anchor, int(back))
     return Response(to_json(result), media_type="application/json", headers={"Cache-Control": "no-store"})
 
 

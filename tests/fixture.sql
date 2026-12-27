@@ -116,12 +116,12 @@ FROM smoke_mode m,
              (8, '> 3 kW', NULL, NULL, NULL, NULL)) AS b(band, label, solar, battery, socket, direct)
 ORDER BY b.band;
 
--- Historie: the same JSON shape as the real app_history(unit, anchor), with made-up numbers:
+-- Historie: the same JSON shape as the real app_history(unit, anchor, years back), with made-up numbers:
 -- 4 kWh solar and 15 kWh use per day so far this period, last year a bit less of each.
-CREATE FUNCTION app_history(p_unit text, p_anchor date) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER AS $f$
+CREATE FUNCTION app_history(p_unit text, p_anchor date, p_years_back integer DEFAULT 1) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER AS $f$
 WITH p AS (
     SELECT u, s, s + CASE u WHEN 'day' THEN interval '1 day' WHEN 'week' THEN interval '1 week' WHEN 'month' THEN interval '1 month' ELSE interval '1 year' END AS e,
-           s - CASE u WHEN 'week' THEN interval '52 weeks' ELSE interval '1 year' END AS ls,
+           s - p_years_back * CASE u WHEN 'week' THEN interval '52 weeks' ELSE interval '1 year' END AS ls,
            CASE u WHEN 'year' THEN 'month' WHEN 'day' THEN 'hour' ELSE 'day' END AS b
     FROM (SELECT p_unit AS u, date_trunc(p_unit, p_anchor::timestamptz) AS s) x
 ), m AS (SELECT empty FROM smoke_mode)
@@ -146,7 +146,7 @@ SELECT jsonb_build_object(
                  'self_sufficiency', 0.204, 'self_consumption', 0.816, 'gas_per_degree_day', 0.318) END)
 FROM p, m;
 $f$;
-GRANT EXECUTE ON FUNCTION app_history(text, date) TO energy_app;
+GRANT EXECUTE ON FUNCTION app_history(text, date, integer) TO energy_app;
 
 -- The last 30 days per day, the shape of the real app_battery_days (078): made-up levels and kWh.
 CREATE VIEW app_battery_days AS
@@ -226,10 +226,10 @@ GRANT EXECUTE ON FUNCTION app_contracts() TO energy_app;
 
 -- Historie's Auto card: the same JSON shape as the real app_history_car(), made-up numbers; the
 -- first session a year and a half back, home imported up to 20 days ago.
-CREATE FUNCTION app_history_car(p_unit text, p_anchor date) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER AS $f$
+CREATE FUNCTION app_history_car(p_unit text, p_anchor date, p_years_back integer DEFAULT 1) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER AS $f$
 WITH p AS (
     SELECT s, s + CASE p_unit WHEN 'day' THEN interval '1 day' WHEN 'week' THEN interval '1 week' WHEN 'month' THEN interval '1 month' ELSE interval '1 year' END AS e,
-           s - CASE p_unit WHEN 'week' THEN interval '52 weeks' ELSE interval '1 year' END AS ls
+           s - p_years_back * CASE p_unit WHEN 'week' THEN interval '52 weeks' ELSE interval '1 year' END AS ls
     FROM (SELECT date_trunc(p_unit, p_anchor::timestamptz) AS s) x
 )
 SELECT jsonb_build_object(
@@ -247,7 +247,7 @@ SELECT jsonb_build_object(
     'reading_day', CASE WHEN m.empty THEN NULL ELSE current_date - 20 END)
 FROM p, smoke_mode m;
 $f$;
-GRANT EXECUTE ON FUNCTION app_history_car(text, date) TO energy_app;
+GRANT EXECUTE ON FUNCTION app_history_car(text, date, integer) TO energy_app;
 
 -- Thuis sheets: today per hour, made-up: 0.4 kWh an hour at night, 1.2 in the evening, yesterday
 -- 10 % lower; import except 11:00-15:00 (export); gas in the morning and evening; two plugs.

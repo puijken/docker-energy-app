@@ -11,7 +11,7 @@
 
 import { $, $$, clock, esc, eur, fmt, hm, isNum, kwh, num, pct, plain, power, state, todayData, todaySavings, TZ, unit, viaBattery, wide } from "./util.js";
 import { approx, plugLabel, sources, warnings, weekday } from "./home.js";
-import { atLeast, carHome, carLy, carNoData, HIST_CHARTS, histBatteryDays, histChartBlock, histLabel, periodChart } from "./history.js";
+import { atLeast, carHome, carLy, carNoData, HIST_CHARTS, histBatteryDays, histChartBlock, histLabel, lyName, lyWhole, periodChart } from "./history.js";
 import { backgroundSources, backgroundWarnings, CHEV, batteryDaysSvg, cellsChart, contractKey, contractPrices, dmy, dmyTs, eur0, fetchMoney, monthChart,
   nightChart, price, socChart, watt, yearKwh } from "./screens.js";
 import { chartBlock, dash, drawChart, dayChart, lineLg, maybeFetchDetail, maybeFetchSolar, minHeight,
@@ -394,7 +394,7 @@ const SHEETS = {
       ], link: "battery" };
   },
 
-  // ---------- Historie: the selected period against the same period last year ----------
+  // ---------- Historie: the selected period against the same period in another year ----------
   hopgewekt() { return histSheet("Opgewekt", "generated_kwh", "kWh", ["De opbrengst per dag opgeteld: tot 13 november 2026 uit de omvormer, daarna het zonvermogen dat de batterij meldt."], [], ["hopgewekt"]); },
   hverbruik() { return histSheet("Verbruik", "consumption_kwh", "kWh", ["Per dag: afgenomen − teruggeleverd + zelf geleverd (de zon, of sinds de batterij wat die aan het huis gaf). Auto en stekkers zitten erin."], [], ["hverbruik"]); },
   hzelfv() { return histSheet("Zelfvoorzienend", "self_sufficiency", "%", ["Het deel van het verbruik dat uit eigen zon kwam, direct of via de batterij, over de hele periode."]); },
@@ -404,7 +404,7 @@ const SHEETS = {
     return histSheet("Afgenomen", "import_kwh", "kWh", ["De standen van de slimme meter, normaal- en daltarief samen.",
       "Met volle batterij: teruggeleverd in uren waarin de batterij 99 % bereikte, dus wat ze niet meer kon bewaren.",
       perHour && ["Teruglevering per klokuur", perHour]], [
-      ["Teruggeleverd", `${plain(kwh(T?.export_kwh))}${isNum(Y?.export_kwh) ? `, vorig jaar ${num(Y.export_kwh)}` : ""}`],
+      ["Teruggeleverd", `${plain(kwh(T?.export_kwh))}${isNum(Y?.export_kwh) ? `, ${lyName(h)}: ${num(Y.export_kwh)}` : ""}`],
       ef?.export_full_kwh >= 0.05 && ["Waarvan met volle batterij", `${num(ef.export_full_kwh)} kWh`],
     ]);
   },
@@ -421,11 +421,11 @@ const SHEETS = {
     return histSheet("Gas", "gas_m3", "m³", [
       "De stand van de gasmeter per dag; warm water en koken tellen mee (samen ongeveer 0,2 m³ per dag), dus 's zomers is het gas per graaddag hoog.",
       "Graaddagen zeggen hoe koud het was: per dag 17 °C min het daggemiddelde buiten, × 1,1 in nov–feb, × 1,0 in mrt en okt, × 0,8 in apr–sep. Die 17 °C past het best bij 5½ jaar gasverbruik van dit huis; Mindergas rekent anders en telt er meer.",
-      `KNMI (${station()}) meldt een dag pas 1–2 dagen later. Tot dan telt die dag niet mee, ook niet bij vorig jaar.${part}`,
+      `KNMI (${station()}) meldt een dag pas 1–2 dagen later. Tot dan telt die dag niet mee, ook niet bij ${lyName(h)}.${part}`,
       "Gas per graaddag: lager is zuiniger gestookt, los van het weer. Vanaf 5 graaddagen.",
     ], [
-      ["Graaddagen", `${f(T?.degree_days, 0)}, vorig jaar ${f(Y?.degree_days, 0)}`],
-      ["Gas per graaddag", `${f(T?.gas_per_degree_day, 2)} m³, vorig jaar ${f(Y?.gas_per_degree_day, 2)}`],
+      ["Graaddagen", `${f(T?.degree_days, 0)}, ${lyName(h)}: ${f(Y?.degree_days, 0)}`],
+      ["Gas per graaddag", `${f(T?.gas_per_degree_day, 2)} m³, ${lyName(h)}: ${f(Y?.gas_per_degree_day, 2)}`],
     ], h?.unit === "day" ? [] : ["hgas", "hgpg"]); // the screen itself has a day per hour
   },
   hbatterij() {
@@ -439,7 +439,7 @@ const SHEETS = {
         ["Volle cycli", b && b.rated_kwh > 0 ? num(b.charged_kwh / b.rated_kwh, d) : "—"],
       ],
       how: [
-        b?.first_time && `Metingen sinds ${dmyTs(b.first_time)}, dus nog geen vorig jaar om mee te vergelijken.`,
+        b?.first_time && `Metingen sinds ${dmyTs(b.first_time)}, dus er is nog geen jaar om mee te vergelijken.`,
         "Naar het huis: wat het apparaat leverde, zon en cellen samen. Daarom meer dan ontladen.",
         b && `Verlies = zon in (${k(b.pv_kwh)}) + stopcontact in (${k(b.socket_kwh)}) + ontladen − geladen − naar het huis. De tellers lopen in stappen van 0,1 kWh, dus op één dag is het grof.`,
         "Boven: van het laagste tot het hoogste laadniveau (een dag: per 5 minuten). Onder: kWh, voor een dag kW.",
@@ -462,7 +462,7 @@ const SHEETS = {
       how: [
         "Een laadbeurt telt op de dag waarop hij begon. Bedragen voor werk en onderweg staan op de laadpas.",
         now.home && `Thuis: ${eur(now.home.reimbursed_eur)} vergoed − ${eur(now.home.real_cost_eur)} werkelijke kosten.`,
-        ly && `Vorig jaar: thuis ${kwh0(ly.home?.kwh ?? 0)} (vergoed − kosten ${eur(c.ly_net_eur)}), werk ${kwh0(ly.work?.kwh ?? 0)}, onderweg ${kwh0(ly.public?.kwh ?? 0)}.`,
+        ly && `${lyName(h)}: thuis ${kwh0(ly.home?.kwh ?? 0)} (vergoed − kosten ${eur(c.ly_net_eur)}), werk ${kwh0(ly.work?.kwh ?? 0)}, onderweg ${kwh0(ly.public?.kwh ?? 0)}.`,
         c?.last_session && `Laatste laadbeurt: ${dmyTs(c.last_session.time)}, ${plain(kwh(c.last_session.kwh))}.`,
       ], link: histLink("car") };
   },
@@ -536,13 +536,13 @@ const drawCharts = (list) => (el) => list.forEach((c, i) => { const box = $(`[da
 function histSheet(title, key, u, how, facts = [], charts = []) {
   const h = state.hist.data, a = h?.totals?.[key], b = h?.ly_totals?.[key], pc = u === "%";
   const f = (x) => (!isNum(x) ? "—" : pc ? `${fmt[0].format(x * 100)} %` : u === "€" ? eur(x) : `${fmt[1].format(x)} ${u}`);
-  const delta = !isNum(a) || !isNum(b) ? "" : pc ? `, ${signed((a - b) * 100, " pt")}` : b > 0 ? `, ${signed((a / b - 1) * 100, " %")}` : "";
+  const delta = !isNum(a) || !isNum(b) ? "" : !lyWhole(h, key) ? ", niet compleet" : pc ? `, ${signed((a - b) * 100, " pt")}` : b > 0 ? `, ${signed((a / b - 1) * 100, " %")}` : "";
   const list = charts.map((k) => h && HIST_CHARTS[k]?.(h)).filter(Boolean), note = h && NOTES[key]?.(h);
   const day = (iso, back = 0) => new Date(new Date(iso).getTime() - back).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric", timeZone: TZ });
   return { t: title, v: pc ? pct(a) : u === "€" ? eur(a) : isNum(a) ? unit(fmt[1].format(a), u) : "—", s: period(h),
     body: list.map((c, i) => histChartBlock(c, i)).join(""),
-    facts: [["Vorig jaar", `${f(b)}${delta}`], ...facts],
-    how: [...how, h && `Vorig jaar: ${day(h.ly_start)} – ${day(h.ly_compare_end, 3600000)}.`,
+    facts: [[lyName(h), `${f(b)}${delta}`], ...facts],
+    how: [...how, h && `${lyName(h)}: ${day(h.ly_start)} – ${day(h.ly_compare_end, 3600000)}.`,
       h?.bucket === "hour" && (note || "Per uur komt uit het gemiddelde vermogen, het dagtotaal uit de tellers. Ze kunnen een paar procent verschillen.")],
     link: histLink(), after: drawCharts(list) };
 }

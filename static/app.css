@@ -100,7 +100,7 @@ a { color: var(--accent); }
   [data-plugcards] { display: contents; }
   #scr-batterij > .w:last-child { grid-column: 1 / -1; }
 }
-@media (min-width: 800px) { #hist-card { grid-column: span 7; } [data-hrows] { grid-column: span 5; } }
+@media (min-width: 800px) { #hist-card { grid-column: span 7; } #hist-list { grid-column: span 5; } }
 @media (min-width: 1000px) {
   .shell { padding-bottom: 24px; }
   #scr-thuis { grid-template-rows: auto 1fr; }
@@ -110,7 +110,7 @@ a { color: var(--accent); }
   #scr-thuis > :is([data-part="zon"], [data-part="huis"], [data-part="plugs"]) { grid-column: span 4; }
   #scr-batterij > .w:nth-last-child(-n + 3) { grid-column: span 4; }
   #hist-card { grid-column: span 8; }
-  [data-hrows] { grid-column: span 4; }
+  #hist-list { grid-column: span 4; }
   #scr-geld > .w:first-child { grid-column: span 7; }
   #scr-geld > .w { grid-column: span 5; }
   #scr-geld > .w:nth-child(3) { grid-column: span 7; }
@@ -371,7 +371,14 @@ h3.sub { margin: 18px 0 0; font: 600 var(--t-m)/1.3 var(--f-num); }
 .hist-nav button { width: 44px; height: 44px; display: grid; place-items: center; color: var(--accent); }
 .hist-nav button:disabled { color: var(--muted); opacity: .35; cursor: default; }
 @media (min-width: 700px) { .hist-bar { grid-template-columns: repeat(2, minmax(0, 380px)); justify-content: space-between; align-items: center; } }
-/* Vergelijk: several rows in one picture, a strip per unit; the rows' dots become tick boxes */
+/* the year the percentages and the grey line are about; the select covers its whole row */
+.hist-vs { position: relative; color: var(--muted); }
+.hist-vs select { position: absolute; inset: 0; width: 100%; padding: 0 24px 0 0; border: 0; border-radius: 9px; background: none; appearance: none; color: var(--accent); font: 600 var(--t-m)/1.4 var(--f-num); text-align: right; text-align-last: right; cursor: pointer; }
+.hist-vs select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hist-vs option { background: var(--card); color: var(--fg); }
+.hist-vs .chev { width: 12px; height: 8px; stroke: var(--accent); opacity: 1; }
+[data-hrows] .row:first-child { border-radius: 0; }
+/* Meer waarden: several rows in one picture, a strip per unit; the rows' dots become tick boxes */
 #hist-card { position: relative; }
 .hist-cmp { position: absolute; right: 8px; top: 4px; min-width: 44px; min-height: 40px; padding: 0 8px; color: var(--accent); font-weight: 600; }
 #hist-card.multi .big { display: none; }
