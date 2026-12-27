@@ -20,8 +20,9 @@ trap cleanup EXIT
 fail() { echo "FAIL: $*"; echo "--- app log ---"; docker logs "$ID-app" 2>&1 | tail -30 || true; exit 1; }
 
 docker network create "$ID" >/dev/null
+# Dutch time, as the browser's page has it: on UTC the new day has no data yet just after local midnight.
 docker run -d --name "$ID-db" --network "$ID" -e POSTGRES_PASSWORD=owner -e POSTGRES_DB=energy \
-  -v "$HERE/tests/fixture.sql:/docker-entrypoint-initdb.d/fixture.sql:ro" postgres:17-alpine >/dev/null
+  -v "$HERE/tests/fixture.sql:/docker-entrypoint-initdb.d/fixture.sql:ro" postgres:17-alpine -c timezone=Europe/Amsterdam >/dev/null
 for _ in $(seq 60); do
   docker exec "$ID-db" psql -U postgres -d energy -tAc "SELECT 1 FROM pg_roles WHERE rolname='energy_app'" 2>/dev/null | grep -q 1 && break
   sleep 1
