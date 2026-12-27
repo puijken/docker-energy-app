@@ -38,8 +38,12 @@
 
   <div class="banner" id="banner" hidden></div>
 
+  <!-- One page for every size. .n: only on a phone (below 700 px); .w: only wider, where the screens show
+       the charts and details a phone keeps behind a tap. data-part: a subject of sheets.js drawn in place;
+       data-brief: only its value and chart, the rest a click away (data-href: on another screen). -->
+
   <!-- Thuis: the bubbles (what happens now, large; today's totals, small) and four tiles. -->
-  <main class="cols" id="scr-thuis">
+  <main class="grid" id="scr-thuis">
     <section class="card flow" aria-label="Nu">
       <p class="stale" id="live-label" hidden></p>
       <div class="flow-box" data-flow></div>
@@ -51,31 +55,37 @@
         <button type="button" data-sheet="benut" class="tile"><span class="l"><i class="dot" style="--c:var(--deel)"></i>Zelf benut</span><b data-v="benut">—</b></button>
         <button type="button" data-sheet="kosten:dag" class="tile"><span class="l"><i class="dot" style="--c:var(--accent)"></i>Kosten</span><b data-v="rekening">—</b></button>
         <button type="button" data-sheet="verwacht" class="tile"><span class="l"><i class="dot" style="--c:var(--zon)"></i>Zon morgen</span><b data-v="fc-morgen">—</b></button>
-        <a href="#stekkers" class="tile"><span class="l"><i class="dot" style="--c:var(--huis)"></i>Stekkers nu</span><b data-v="plugs-sum">—</b></a>
+        <a href="#stekkers" class="tile n"><span class="l"><i class="dot" style="--c:var(--huis)"></i>Stekkers nu</span><b data-v="plugs-sum">—</b></a>
+        <button type="button" data-sheet="net" class="tile w"><span class="l"><i class="dot" style="--c:var(--deel)"></i>Zelfvoorzienend</span><b data-v="zelfvoorzienend">—</b></button>
       </div>
       <p class="note" data-note="today" hidden>“—”: nog geen meterstanden van vandaag.</p>
     </section>
+    <section class="card w" data-part="batterij" data-brief data-href="#batterij"></section>
+    <section class="card w" data-part="zon" data-brief></section>
+    <section class="card w" data-part="huis" data-brief></section>
+    <section class="card w" data-part="plugs" data-brief data-href="#stekkers"></section>
   </main>
 
   <!-- Batterij: how full and how warm now, one chart (today or 30 days), then two pages. -->
-  <main class="cols" id="scr-batterij" hidden>
-    <div class="col">
-      <section class="card">
-        <div class="duo"><p class="big" data-v="soc">—</p><p class="big" data-v="bat-temp">—</p></div>
-        <div class="level"><i data-bar></i><i class="lim" data-lim></i></div>
-        <p data-v="bat-line"></p>
-      </section>
-      <section class="card">
-        <div class="seg" role="group" aria-label="Periode"><button type="button" data-bseg="batterij">Vandaag</button><button type="button" data-bseg="b30">30 dagen</button></div>
-        <div data-part="batterij" data-nohead id="bat-part"></div>
-      </section>
-    </div>
-    <div class="col">
-      <section class="card list">
-        <a href="#rendement" class="row"><span class="l">Rendement<small>van zon via de batterij naar huis</small></span><b data-v="r-via">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
-        <a href="#gezondheid" class="row"><span class="l">Gezondheid<small data-v="soh-sub"></small></span><b data-v="soh">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
-      </section>
-    </div>
+  <main class="grid" id="scr-batterij" hidden>
+    <section class="card bat-now">
+      <div class="duo"><p class="big" data-v="soc">—</p><p class="big" data-v="bat-temp">—</p></div>
+      <div class="level"><i data-bar></i><i class="lim" data-lim></i></div>
+      <p data-v="bat-line"></p>
+    </section>
+    <section class="card n">
+      <div class="seg" role="group" aria-label="Periode"><button type="button" data-bseg="batterij">Vandaag</button><button type="button" data-bseg="b30">30 dagen</button></div>
+      <div data-part="batterij" data-nohead id="bat-part"></div>
+    </section>
+    <section class="card list n">
+      <a href="#rendement" class="row"><span class="l">Rendement<small>van zon via de batterij naar huis</small></span><b data-v="r-via">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
+      <a href="#gezondheid" class="row"><span class="l">Gezondheid<small data-v="soh-sub"></small></span><b data-v="soh">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
+    </section>
+    <section class="card w"><h2>Vandaag</h2><div data-part="batterij" data-nohead></div></section>
+    <section class="card w"><h2>Laatste 30 dagen</h2><div data-part="b30" data-nohead></div></section>
+    <section class="card w"><h2>Rendement</h2><div data-part="rendement"></div></section>
+    <section class="card w"><h2>Rendement per vermogen</h2><div data-eff></div></section>
+    <section class="card w"><h2>Gezondheid</h2><div data-part="gezondheid"></div></section>
   </main>
   <main class="page" id="scr-rendement" hidden>
     <section class="card" data-part="rendement"></section>
@@ -87,7 +97,7 @@
   <main class="page" id="scr-gezondheid" hidden><section class="card" data-part="gezondheid"></section></main>
 
   <!-- Historie: one day, week, month or year; one chart, the row you tap decides which (app_history, 026). -->
-  <main class="cols" id="scr-historie" hidden>
+  <main class="grid" id="scr-historie" hidden>
     <div class="hist-bar">
       <div class="seg" role="group" aria-label="Periode"><button type="button" data-hunit="day">Dag</button><button type="button" data-hunit="week">Week</button><button type="button" data-hunit="month">Maand</button><button type="button" data-hunit="year">Jaar</button></div>
       <div class="hist-nav">
@@ -102,14 +112,18 @@
       <p class="cmp" data-v="h-cmp"></p>
       <div class="chart" data-hchart></div>
       <p class="legend" data-v="h-legend"></p>
-      <button type="button" class="row" data-sheet="hopgewekt" id="hist-more"><span class="l" data-v="h-more"></span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></button>
+      <button type="button" class="row n" data-sheet="hopgewekt" id="hist-more"><span class="l" data-v="h-more"></span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></button>
     </section>
     <section class="card list" data-hrows aria-label="Kies wat de grafiek toont"></section>
+    <section class="card w"><h2 data-v="h-more"></h2><div id="hist-part" data-part="hopgewekt" data-nohead data-split></div></section>
   </main>
 
   <!-- Geld: this month and year, per month, what the battery saved, the end of salderen (app_money, 027, 070). -->
-  <main class="cols" id="scr-geld" hidden>
-    <div class="col">
+  <main class="grid" id="scr-geld" hidden>
+    <section class="card w"><h2>Dit jaar</h2><div data-part="kosten:jaar" data-split></div></section>
+    <section class="card w"><h2>Deze maand</h2><div data-part="kosten:maand"></div></section>
+    <section class="card w"><h2 data-v="g-rules"></h2><div data-part="g2027" id="rules-part"></div></section>
+    <div class="col n">
       <div class="tiles">
         <button type="button" data-sheet="kosten:maand" class="tile"><span class="l"><i class="dot" style="--c:var(--accent)"></i>Deze maand</span><b data-v="g-maand">—</b></button>
         <button type="button" data-sheet="kosten:jaar" class="tile"><span class="l"><i class="dot" style="--c:var(--accent)"></i>Dit jaar</span><b data-v="g-jaar">—</b></button>
@@ -129,36 +143,50 @@
         <div class="level thin" data-payback hidden><i data-pbar></i></div>
         <p class="note" data-gnote hidden>Nog alleen vandaag: de eerdere dagen worden nog niet opgeteld.</p>
       </section>
-      <section class="card list">
+      <section class="card list w"><h2>Contracten</h2><div data-clist="now"></div><a href="#contracten" class="row"><span class="l">Alle contracten</span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a></section>
+      <section class="card list n">
         <div data-g27card><button type="button" data-sheet="g2027" class="row"><span class="l">Dit jaar met de regels van 2027<small data-v="g-27diff"></small></span><b data-v="g-27">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></button></div>
         <div data-gsalcard hidden><button type="button" data-sheet="gsalderen" class="row"><span class="l">Salderen voorbij<small data-v="gs-sub"></small></span><b data-v="gs-diff">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></button></div>
         <a href="#contracten" class="row"><span class="l">Contracten</span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
       </section>
     </div>
   </main>
-  <main class="page" id="scr-contracten" hidden>
-    <h2>Lopend en komend</h2>
-    <section class="card list" data-clist="now"></section>
-    <h2>Afgelopen</h2>
-    <section class="card list" data-clist="past"></section>
+  <main class="page duo-page" id="scr-contracten" hidden>
+    <section><h2>Lopend en komend</h2><div class="card list" data-clist="now"></div></section>
+    <section><h2>Afgelopen</h2><div class="card list" data-clist="past"></div></section>
   </main>
 
   <!-- Meer: a menu; every subject has its own page. -->
-  <main class="page" id="scr-meer" hidden>
-    <section class="card list">
+  <main class="grid" id="scr-meer" hidden>
+    <section class="card list n">
       <a href="#stekkers" class="row"><span class="l">Stekkers</span><b data-v="plugs-sum">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
       <a href="#basislast" class="row"><span class="l">Basislast</span><b data-v="m-med">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
       <a href="#records" class="row"><span class="l">Zonrecords</span><b data-v="m-rec-day">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
       <a href="#contracten" class="row"><span class="l">Contracten</span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
     </section>
-    <section class="card list">
+    <section class="card list n">
       <a href="#status" class="row"><span class="l">Status</span><b data-v="m-stat-sum">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
       <a href="#uitleg" class="row"><span class="l">Uitleg</span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
       <a href="?kiosk" class="row"><span class="l">Wandweergave</span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
       <a class="row" data-link="day" hidden><span class="l">Grafana<small>opent in een nieuw venster</small></span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
     </section>
+    <div class="col w">
+      <section class="card"><h2>Stekkers</h2><div data-part="plugs"></div></section>
+      <section class="card"><h2>Zonrecords</h2><div data-part="records"></div></section>
+    </div>
+    <div class="col w">
+      <section class="card"><h2>Basislast</h2><div data-part="mbasis"></div></section>
+      <section class="card list">
+        <a href="#stekkers" class="row"><span class="l">Elke stekker per uur</span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
+        <a href="#contracten" class="row"><span class="l">Contracten</span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
+        <a href="#uitleg" class="row"><span class="l">Uitleg</span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
+        <a href="?kiosk" class="row"><span class="l">Wandweergave</span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
+        <a class="row" data-link="day" hidden><span class="l">Grafana<small>opent in een nieuw venster</small></span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
+      </section>
+    </div>
+    <section class="card w"><h2>Status</h2><div data-part="status" data-open></div></section>
   </main>
-  <main class="page" id="scr-stekkers" hidden><section class="card" data-part="plugs"></section></main>
+  <main class="page" id="scr-stekkers" hidden><section class="card" data-part="plugs"></section><div class="w" data-plugcards></div></main>
   <main class="page" id="scr-basislast" hidden><section class="card" data-part="mbasis"></section></main>
   <main class="page" id="scr-records" hidden><section class="card" data-part="records"></section></main>
   <main class="page" id="scr-status" hidden><section class="card" data-part="status"></section></main>

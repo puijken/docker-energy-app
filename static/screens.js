@@ -39,6 +39,8 @@ export function renderMoney() {
   // database's (app_money.salderen_ended, SQL 070).
   const ended = !!m?.salderen_ended, bs = m?.bill_salderen;
   document.querySelectorAll("[data-g27card]").forEach((n) => { n.hidden = ended; });
+  $("#rules-part").dataset.part = ended ? "gsalderen" : "g2027";
+  setV("g-rules", ended ? "Salderen voorbij" : "Dit jaar met de regels van 2027");
   document.querySelectorAll("[data-gsalcard]").forEach((n) => { n.hidden = !ended; });
   const sdiff = bs && isNum(bs.real_eur) && isNum(bs.salderen_eur) ? bs.real_eur - bs.salderen_eur : null;
   setV("gs-diff", isNum(sdiff) ? `${sdiff >= 0 ? "+" : "−"}${eur0(Math.abs(sdiff))}` : "—");
@@ -76,16 +78,15 @@ export function contractPrices(c) {
   return parts.join(" · ");
 }
 
-const CHEV = '<svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg>';
+export const CHEV = '<svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg>';
 function renderContracts() {
   const list = state.contracts?.contracts || [];
   const row = (c) => `<button type="button" class="row" data-sheet="contract" data-cid="${c.id}"><span class="l">${esc(c.name)}${c.status === "lopend" ? ' <span class="chip">lopend</span>' : ""}<small>${
     c.status === "komend" ? `begint ${dmy(c.start)}` : `${dmy(c.start)} – ${dmy(c.end)}`}</small></span><b>${isNum(c.net_eur) ? eur(c.net_eur, 0) : "—"}</b>${CHEV}</button>`;
   const now = list.filter((c) => c.status !== "afgelopen"), past = list.filter((c) => c.status === "afgelopen");
   const none = `<p class="note">${state.contracts ? "Geen contracten." : "Contracten konden niet geladen worden."}</p>`;
-  const a = $('[data-clist="now"]'), b = $('[data-clist="past"]');
-  if (a) a.innerHTML = now.length ? now.map(row).join("") : none;
-  if (b) b.innerHTML = past.length ? past.map(row).join("") : none;
+  const fill = (which, l) => $$(`[data-clist="${which}"]`).forEach((n) => { n.innerHTML = l.length ? l.map(row).join("") : none; });
+  fill("now", now); fill("past", past);
 }
 
 export let contractKey = null;
@@ -380,15 +381,13 @@ export function cellsChart(rows, dayStart, dayEnd, width, opts = {}) {
 // Rendement per power band, one path at a time (the switch above it).
 state.effPath = "battery";
 function renderEfficiency(rows) {
-  const box = $("[data-eff]");
-  if (!box) return;
   const used = EFF_PATHS.filter(([k]) => (rows || []).some((r) => isNum(r[k])));
-  if (!used.length) { box.innerHTML = `<p class="note">${rows ? "Nog te weinig metingen: een vermogensband telt vanaf 5 minuten." : "—"}</p>`; box.shownHtml = null; return; }
+  const draw = (html) => $$("[data-eff]").forEach((box) => { if (box.shownHtml !== html) { box.innerHTML = html; box.shownHtml = html; } });
+  if (!used.length) { draw(`<p class="note">${rows ? "Nog te weinig metingen: een vermogensband telt vanaf 5 minuten." : "—"}</p>`); return; }
   const [key, , label, c] = used.find(([k]) => k === state.effPath) || used[0], avg = state.battery?.summary?.[`eff_${key}_30d`];
-  const html = `<div class="seg" role="group" aria-label="Richting">${used.map(([k, short]) => `<button type="button" data-eseg="${k}" aria-pressed="${k === key}">${short}</button>`).join("")}</div>
+  draw(`<div class="seg" role="group" aria-label="Richting">${used.map(([k, short]) => `<button type="button" data-eseg="${k}" aria-pressed="${k === key}">${short}</button>`).join("")}</div>
     <p class="cmp">${label}${isNum(avg) ? `, gemiddeld ${fmt[0].format(avg * 100)} %` : ""} in 30 dagen</p>
-    <div class="hbars">${rows.filter((r) => isNum(r[key])).map((r) => `<span>${esc(r.label)}</span><i style="--c:${c};width:${Math.max(0, Math.min(100, r[key] * 100)).toFixed(1)}%"></i><b>${fmt[0].format(r[key] * 100)} %</b>`).join("")}</div>`;
-  if (box.shownHtml !== html) { box.innerHTML = html; box.shownHtml = html; }
+    <div class="hbars">${rows.filter((r) => isNum(r[key])).map((r) => `<span>${esc(r.label)}</span><i style="--c:${c};width:${Math.max(0, Math.min(100, r[key] * 100)).toFixed(1)}%"></i><b>${fmt[0].format(r[key] * 100)} %</b>`).join("")}</div>`);
 }
 
 // The last 30 days (b.days: per local day lowest/highest level, charged, discharged), Historie's charts;
@@ -397,7 +396,8 @@ export function batteryDaysSvg(b, width) {
   if (!b?.days?.length) return "";
   const end = new Date(b.day_start), start = new Date(end.getTime() - 29 * 86400000);
   const h30 = { bucket: "day", unit: "month", start: start.toISOString(), end: new Date(end.getTime() + 86400000).toISOString() };
-  return socRangeChart(h30, b.days.map((r) => ({ t: r.t, min: r.min, max: r.max })), width, { axis: false, low: true }) + kwhStrip(h30, b.days, width, { low: true });
+  const low = width < 500; // beside today's chart on a wide screen it has that one's height
+  return socRangeChart(h30, b.days.map((r) => ({ t: r.t, min: r.min, max: r.max })), width, { axis: false, low }) + kwhStrip(h30, b.days, width, { low });
 }
 
 export function renderBattery() {
@@ -411,7 +411,7 @@ export function renderBattery() {
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-bseg]"), p = e.target.closest("[data-eseg]");
   if (b) { $("#bat-part").dataset.part = b.dataset.bseg; hideTip(); renderBattery(); refreshSheet(); }
-  if (p) { state.effPath = p.dataset.eseg; renderEfficiency(state.battery?.efficiency); $(`[data-eseg="${state.effPath}"]`)?.focus({ preventScroll: true }); }
+  if (p) { state.effPath = p.dataset.eseg; renderEfficiency(state.battery?.efficiency); $(`main:not([hidden]) [data-eseg="${state.effPath}"]`)?.focus({ preventScroll: true }); }
 });
 
 export async function fetchBattery() {

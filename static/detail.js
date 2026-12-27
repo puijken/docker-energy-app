@@ -68,14 +68,14 @@ export function stringsInfo(day) {
 
 // Today per hour: a bar per string (measured DC Wh), a dashed tick at that string's forecast, and a red
 // mark under a bar for an hour with low voltage. Only the hours with sun (measured or forecast).
-export function solarChart(day, width) {
+export function solarChart(day, width, minH = 160) {
   if (!day) return '<p class="empty">Laden…</p>';
   const hours = day.hours || [];
   const vals = (h) => [h.east_wh, h.west_wh, h.east_fc_wh, h.west_fc_wh].filter(isNum);
   const active = hours.map((h, i) => (Math.max(0, ...vals(h)) >= 5 ? i : -1)).filter((i) => i >= 0);
   if (!active.length) return '<p class="empty">—: nog geen zon gemeten of verwacht vandaag.</p>';
   const sel = hours.slice(active[0], active[active.length - 1] + 1);
-  const W = Math.max(300, Math.round(width || 600)), H = Math.round(Math.min(220, Math.max(160, W * 0.34)));
+  const W = Math.max(300, Math.round(width || 600)), H = Math.round(Math.max(minH, Math.min(220, W * 0.34)));
   const L = 40, R = 6, T = 10, B = 26;
   const maxV = Math.max(100, ...sel.flatMap(vals));
   const step = [50, 100, 250, 500, 1000].find((st) => maxV / st <= 4) || 1000;
@@ -134,10 +134,10 @@ export function peakHour(hours, key, u, d = 1) {
 // tick: {key} a dashed mark per hour (yesterday); line: {points: [{time, v}], color, unit} on its own
 // axis at the right (outdoor temperature). x runs over the whole day, so the rest of today is empty.
 // tipFmt formats a value in the hover/finger label (default: digits + 1 decimals).
-export function dayChart(day, { bars, tick, line, width, digits = 1, tipFmt = (v) => fmt[digits + 1].format(v) }) {
+export function dayChart(day, { bars, tick, line, width, minH = 150, digits = 1, tipFmt = (v) => fmt[digits + 1].format(v) }) {
   if (!day) return '<p class="empty">Laden…</p>';
   const hours = day.hours || [];
-  const W = Math.max(300, Math.round(width || 600)), H = Math.round(Math.min(200, Math.max(150, W * 0.32)));
+  const W = Math.max(300, Math.round(width || 600)), H = Math.round(Math.max(minH, Math.min(200, W * 0.32)));
   const L = 38, R = line ? 34 : 6, T = 10, B = 24;
   const vals = (sign) => hours.flatMap((h) => [...bars.filter((b) => !!b.neg === sign).map((b) => h[b.key]), ...(tick && !sign ? [h[tick.key]] : [])]).filter(isNum);
   const top0 = Math.max(0, ...vals(false));
@@ -185,9 +185,11 @@ export function dayChart(day, { bars, tick, line, width, digits = 1, tipFmt = (v
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Vandaag per uur">${grid.join("")}<line x1="${L}" x2="${W - R}" y1="${f1(y(0))}" y2="${f1(y(0))}" class="g" style="stroke:var(--muted);opacity:.5"/>${cols}${lineSvg}</svg>`;
 }
 
+// In a brief part the chart is all there is, next to a table or a taller chart: give it their height.
+export const minHeight = (el) => ("brief" in el.dataset ? 265 : undefined);
 // A chart in a sheet (drawn in after(), at the sheet's width) with its legend line under it.
 export const chartBlock = (key, legendHtml) => `<div class="chart" data-dchart="${key}"></div>${legendHtml}`;
-export const drawChart = (key, opts) => (el) => { const box = $(`[data-dchart="${key}"]`, el); if (box) box.innerHTML = dayChart(state.detail?.data, { ...opts, width: box.clientWidth }); };
+export const drawChart = (key, opts) => (el) => { const box = $(`[data-dchart="${key}"]`, el); if (box) box.innerHTML = dayChart(state.detail?.data, { ...opts, width: box.clientWidth, minH: minHeight(el) }); };
 export const sq = (c, t) => `<span><i class="sq" style="--c:${c}"></i>${t}</span>`;
 export const dash = (t, c = "var(--fg)") => `<span><i class="ln dash" style="border-top-color:${c}"></i>${t}</span>`;
 export const lineLg = (t, c) => `<span><i class="ln" style="--c:${c}"></i>${t}</span>`;

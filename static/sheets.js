@@ -1,18 +1,20 @@
 // One subject = one maker, shown as a pop-up or as (part of) a page; all built the same way:
 //   title · the value · one short line · the chart · a few facts · "Hoe berekend"
 // A maker returns { t, v, s, body, facts, more, how, link, after }:
-//   t title, v the value, s the line under it, body the chart, facts [[label, value]], more HTML under the
+//   t title, v the value, s the line under it, body the chart (chart: one that may stand beside the rest), facts [[label, value]], more HTML under the
 //   facts, how [text or [label, text]] (method, caveats, source), link a Grafana link's key or a URL,
 //   after(el) draws the charts inside el.
 // A subject looks the same wherever it is opened from; "kosten:maand" passes "maand" to the maker.
-// Pop-up: any [data-sheet="key"]. Page: a [data-part="key"] element in index.html, filled by refreshParts().
+// Pop-up: any [data-sheet="key"]. Page: a [data-part="key"] element in index.html, filled by refreshParts();
+// data-brief there shows only the value and the chart, data-split puts the chart beside the facts,
+// data-open shows a folded list unfolded.
 
-import { $, $$, clock, esc, eur, fmt, hm, isNum, kwh, num, pct, plain, power, state, todayData, todaySavings, TZ, unit, viaBattery } from "./util.js";
+import { $, $$, clock, esc, eur, fmt, hm, isNum, kwh, num, pct, plain, power, state, todayData, todaySavings, TZ, unit, viaBattery, wide } from "./util.js";
 import { approx, plugLabel, sources, warnings, weekday } from "./home.js";
-import { carHome, carLy, carNoData, HIST_CHARTS, histBatteryDays, histChartBlock, histLabel, periodChart } from "./history.js";
-import { backgroundSources, backgroundWarnings, batteryDaysSvg, cellsChart, contractKey, contractPrices, dmy, dmyTs, eur0, fetchMoney, monthChart,
+import { atLeast, carHome, carLy, carNoData, HIST_CHARTS, histBatteryDays, histChartBlock, histLabel, periodChart } from "./history.js";
+import { backgroundSources, backgroundWarnings, CHEV, batteryDaysSvg, cellsChart, contractKey, contractPrices, dmy, dmyTs, eur0, fetchMoney, monthChart,
   nightChart, price, socChart, watt, yearKwh } from "./screens.js";
-import { chartBlock, dash, drawChart, dayChart, lineLg, maybeFetchDetail, maybeFetchSolar,
+import { chartBlock, dash, drawChart, dayChart, lineLg, maybeFetchDetail, maybeFetchSolar, minHeight,
   outdoorPoints, outdoorRange, peakHour, solarChart, sq, stringsInfo, yesterdaySoFar } from "./detail.js";
 import { hideTip } from "./touch.js";
 
@@ -72,7 +74,7 @@ const SHEETS = {
         liveNote(),
       ], link: "day", after: (el) => {
         const box = $("[data-solar-chart]", el);
-        if (box) box.innerHTML = solarChart(day, box.clientWidth);
+        if (box) box.innerHTML = solarChart(day, box.clientWidth, minHeight(el));
       } };
   },
   benut() {
@@ -193,7 +195,7 @@ const SHEETS = {
       link: "plugs", after: (el) => {
         const box = $('[data-dchart="plug"]', el);
         if (box) box.innerHTML = x && !p ? '<p class="empty">Deze stekker meldde zich vandaag niet.</p>'
-          : dayChart(x && { hours }, { bars: [{ key: "w", color: "var(--huis)", label: "vandaag" }], tick: { key: "uw", label: "gewoonlijk" }, width: box.clientWidth, tipFmt: (v) => `${fmt[0].format(v)} W` });
+          : dayChart(x && { hours }, { bars: [{ key: "w", color: "var(--huis)", label: "vandaag" }], tick: { key: "uw", label: "gewoonlijk" }, width: box.clientWidth, minH: minHeight(el), tipFmt: (v) => `${fmt[0].format(v)} W` });
       } };
   },
 
@@ -207,10 +209,10 @@ const SHEETS = {
     const chart = p === "jaar" && y ? HIST_CHARTS.hrekening(y) : null;
     return { t: { dag: "Kosten vandaag", maand: "Kosten deze maand", jaar: "Kosten dit jaar" }[p], v: eur(b?.net_eur, cents),
       s: p === "jaar" && isNum(y?.ly_totals?.net_eur) ? `vorig jaar tot dezelfde dag ${eur0(y.ly_totals.net_eur)}` : "tot nu, met stroom, gas en vaste kosten",
-      body: hbars([["Stroom", power1, power1 < 0 ? "var(--eigen)" : "var(--uit)"], ["Gas", b?.gas_eur, "var(--gas)"], ["Vast", b?.fixed_eur, "var(--accent)"]], (v) => eur(v, cents))
-        + (chart ? `<div class="chart" data-hschart="0"></div>${legend(chart.legend)}` : ""),
+      body: hbars([["Stroom", power1, power1 < 0 ? "var(--eigen)" : "var(--uit)"], ["Gas", b?.gas_eur, "var(--gas)"], ["Vast", b?.fixed_eur, "var(--accent)"]], (v) => eur(v, cents)),
+      chart: chart ? `<div class="chart" data-hschart="0"></div>${legend(chart.legend)}` : "",
       facts: [
-        ["Stroom afgenomen", b ? `${eur(b.import_eur, cents)}${isNum(b.import_kwh) ? ` · ${num(b.import_kwh, p === "dag" ? 1 : 0)} kWh` : ""}` : "—"],
+        ["Afgenomen", b ? `${eur(b.import_eur, cents)}${isNum(b.import_kwh) ? ` · ${num(b.import_kwh, p === "dag" ? 1 : 0)} kWh` : ""}` : "—"],
         ["Teruglevering", b ? `${credit(b.export_eur, cents)}${isNum(b.export_kwh) ? ` · ${num(b.export_kwh, p === "dag" ? 1 : 0)} kWh` : ""}` : "—"],
         ended && ["Terugleverkosten", eur(b?.feedin_cost_eur, cents)],
         isNum(sv) && ["Bespaard door de batterij", `≈ ${eur(sv)}`],
@@ -317,7 +319,8 @@ const SHEETS = {
   // batterij and b30 fill the lower card of the Batterij screen (its switch picks one)
   batterij() {
     const d = state.live?.data, b = state.battery, sm = b?.summary, t = todayData();
-    return { t: "Batterij", v: isNum(d?.soc) ? unit(fmt[0].format(d.soc), "%") : "—", s: "",
+    return { t: "Batterij vandaag", v: isNum(d?.soc) ? unit(fmt[0].format(d.soc), "%") : "—",
+      s: isNum(t?.battery_charged_kwh) ? `geladen ${num(t.battery_charged_kwh)} · ontladen ${num(t.battery_discharged_kwh)} kWh` : "",
       body: `<div class="chart" data-bsoc></div>${BAT_LEGEND}`,
       facts: [
         ["Laadniveau vandaag", sm && isNum(sm.min_soc) ? `${fmt[0].format(sm.min_soc)}–${fmt[0].format(sm.max_soc)} %` : "—"],
@@ -421,7 +424,7 @@ const SHEETS = {
     ], [
       ["Graaddagen", `${f(T?.degree_days, 0)}, vorig jaar ${f(Y?.degree_days, 0)}`],
       ["Gas per graaddag", `${f(T?.gas_per_degree_day, 2)} m³, vorig jaar ${f(Y?.gas_per_degree_day, 2)}`],
-    ], ["hgas", "hgpg"]);
+    ], h?.unit === "day" ? [] : ["hgas", "hgpg"]); // the screen itself has a day per hour
   },
   hbatterij() {
     const h = state.hist.data, b = h?.battery, s = h?.soc, d = h?.unit === "day" ? 2 : 1, k = (x) => (isNum(x) ? `${fmt[d].format(x)} kWh` : "—");
@@ -524,7 +527,7 @@ function exportByHour(ef) {
   const peak = v.indexOf(max);
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Teruglevering per klokuur">${bars}${ticks}</svg>De meeste tussen ${peak}:00 en ${peak + 1}:00, ${num(max, 2)} kWh per dag.`;
 }
-const drawCharts = (list) => (el) => list.forEach((c, i) => { const box = $(`[data-hschart="${i}"]`, el); if (box) box.innerHTML = c.svg(box.clientWidth); });
+const drawCharts = (list) => (el) => list.forEach((c, i) => { const box = $(`[data-hschart="${i}"]`, el); if (box) box.innerHTML = atLeast(box.closest(".side") ? 230 : 0, () => c.svg(box.clientWidth)); });
 
 // A Historie total: the selected period, its chart, and the same period last year.
 // facts: extra rows; charts: HIST_CHARTS keys (the screen itself already shows the subject per day)
@@ -576,15 +579,42 @@ function make(key) {
   return f ? f(i < 0 ? undefined : key.slice(i + 1)) : null;
 }
 // id: where it stands ("sheet", "page"), so a fold there is its own; head false: without the value
-function partHtml(p, id, head = true) {
-  return `${head ? `<p class="big s-val num">${p.v}</p>${p.s ? `<p class="s-sub">${p.s}</p>` : ""}` : ""}${p.body || ""}${factsHtml(p.facts)}${p.more || ""}${
-    p.fold ? foldHtml(`${id}/more`, ...p.fold) : ""}${p.how ? howHtml(`${id}/how`, p.how, p.link) : ""}`;
+function partHtml(p, id, head = true, split = false) {
+  const chart = p.chart || "", top = head ? `<p class="big s-val num">${p.v}</p>${p.s ? `<p class="s-sub">${p.s}</p>` : ""}` : "", body = p.body || "";
+  const rest = `${factsHtml(p.facts)}${p.more || ""}${p.fold ? foldHtml(`${id}/more`, ...p.fold) : ""}${p.how ? howHtml(`${id}/how`, p.how, p.link) : ""}`;
+  if (split && chart) return `<div class="split side"><div>${top}${body}${rest}</div><div>${chart}</div></div>`;
+  return split && top + body ? `<div class="split"><div>${top}${body}</div><div>${rest}</div></div>` : top + body + chart + rest;
 }
+// A brief part: a head that opens the rest, and the chart. The head's elements stay and only their text
+// changes, so a click or the focus survives the live updates.
+function briefPart(box, key, p) {
+  if (box.shownKey !== key) {
+    const inner = `<span class="l">${p.t}<small></small></span><b></b>${CHEV}`;
+    box.innerHTML = `${box.dataset.href ? `<a class="row head" href="${box.dataset.href}">${inner}</a>` : `<button type="button" class="row head" data-sheet="${esc(key)}">${inner}</button>`}<div></div>`;
+    box.shownKey = key;
+  }
+  for (const [el, html] of [[$(".head small", box), p.s || ""], [$(".head b", box), p.v], [box.lastElementChild, p.body || ""]]) {
+    if (el.shownHtml !== html) { el.innerHTML = html; el.shownHtml = html; }
+  }
+}
+// The Stekkers page on a wide screen: a card with today's chart for every plug.
+function plugCards(box) {
+  const names = [...new Set([...(state.live?.data?.plugs || []), ...(state.detail?.data?.plugs || [])].map((p) => p.name))].sort((a, b) => plugLabel(a).localeCompare(plugLabel(b)));
+  if (box.shownNames === names.join()) return;
+  box.shownNames = names.join();
+  box.innerHTML = names.map((n) => `<section class="card" data-part="plug:${esc(n)}" data-brief></section>`).join("");
+}
+const inView = (el) => el.getClientRects().length > 0; // not a phone's part on a wide screen, or the reverse
 // Redraw the parts of the page in view. The HTML is replaced only when it changed, so a focused button
 // keeps its focus; the charts are drawn anew each time.
 export function refreshParts() {
-  for (const box of $$("main:not([hidden]) [data-part]")) {
-    const key = box.dataset.part, p = make(key), html = partHtml(p, `page:${key}`, !("nohead" in box.dataset));
+  if (wide.matches) $$("main:not([hidden]) [data-plugcards]").forEach(plugCards);
+  for (const box of $$("main:not([hidden]) [data-part]").filter(inView)) {
+    const key = box.dataset.part, p = make(key);
+    if (!p) continue;
+    if ("brief" in box.dataset) { briefPart(box, key, p); p.after?.(box); continue; }
+    if ("open" in box.dataset && p.fold) { p.more = p.fold[1]; p.fold = null; } // room enough: not folded
+    const html = partHtml(p, `page:${key}`, !("nohead" in box.dataset), "split" in box.dataset);
     if (box.shownHtml !== html) { box.innerHTML = html; box.shownHtml = html; }
     p.after?.(box);
   }

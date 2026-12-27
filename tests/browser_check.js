@@ -10,7 +10,7 @@ const BASE = process.argv[2] || 'http://127.0.0.1:8080';
 const SCREENS = ['thuis', 'batterij', 'rendement', 'gezondheid', 'historie', 'geld', 'contracten', 'meer', 'stekkers', 'basislast', 'records', 'status', 'uitleg'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const errors = [];
-let sheets = 0, screens = 0;
+let sheets = 0, screens = 0, wideScreens = 0;
 
 (async () => {
   const browser = await puppeteer.launch({ args: ['--no-sandbox', '--disable-gpu'] });
@@ -118,6 +118,31 @@ let sheets = 0, screens = 0;
     await openAll(s === 'contracten' ? '[data-cid], [data-sheet]' : '[data-sheet]');
   }
   await walkBack();
+  // A tablet and a computer: the parts a phone keeps behind a tap are drawn in place, and nothing sticks out.
+  for (const [w, h] of [[768, 1024], [1280, 900]]) {
+    where = `${w} px`;
+    await page.setViewport({ width: w, height: h });
+    await page.goto('about:blank');
+    await page.goto(`${BASE}/#thuis`, { waitUntil: 'networkidle2', timeout: 60000 });
+    await sleep(2000);
+    for (const s of SCREENS) {
+      where = `${s} ${w} px`;
+      await page.evaluate((x) => { location.hash = x; }, s);
+      await sleep(1000);
+      wideScreens++;
+      const r = await page.evaluate(() => {
+        const main = document.querySelector('main:not([hidden])'), seen = (e) => e.getClientRects().length > 0;
+        return { over: document.documentElement.scrollWidth - innerWidth, bad: main.innerText.match(/undefined|NaN|\[object/)?.[0],
+          empty: [...main.querySelectorAll('[data-part], .chart')].filter((e) => seen(e) && !e.innerHTML.trim()).map((e) => e.dataset.part || 'chart'),
+          phone: [...main.querySelectorAll('.n')].filter(seen).length };
+      });
+      if (r.over > 0) errors.push(`[${where}] ${r.over} px too wide`);
+      if (r.bad) errors.push(`[${where}] the screen shows "${r.bad}"`);
+      if (r.empty.length) errors.push(`[${where}] empty: ${r.empty}`);
+      if (r.phone) errors.push(`[${where}] ${r.phone} parts meant for a phone`);
+      if (['thuis', 'stekkers'].includes(s)) await openAll('main:not([hidden]) .head[data-sheet]');
+    }
+  }
   where = 'kiosk';
   await page.goto(`${BASE}/?kiosk#thuis`, { waitUntil: 'networkidle2', timeout: 60000 });
   await sleep(3000);
@@ -125,6 +150,6 @@ let sheets = 0, screens = 0;
   await openAll('[data-sheet]');
   await browser.close();
 
-  console.log(`browser check: ${screens} screens (incl. 4 history units and the wall view), ${sheets} sheets, ${errors.length} errors`);
+  console.log(`browser check: ${screens} screens (incl. 4 history units and the wall view), ${wideScreens} on a tablet and a computer, ${sheets} sheets, ${errors.length} errors`);
   if (errors.length) { [...new Set(errors)].forEach((e) => console.log('  ' + e)); process.exit(1); }
 })().catch((e) => { console.log('browser check crashed: ' + e); process.exit(1); });

@@ -52,4 +52,6 @@ export const state = { config: { links: {}, plugLabels: {}, liveInterval: 5, sta
 const isToday = (iso) => !!iso && ymd(iso).join() === ymd(new Date().toISOString()).join();
 export const todayData = () => (isToday(state.today?.data?.day_start) ? state.today.data : null);
 export const todaySavings = () => (todayData() ? state.today.savings : null);
+// A tablet or a computer: the screens show the parts marked .w (and hide .n), so they need more data.
+export const wide = matchMedia("(min-width: 700px)");
 export const wallMode = new URLSearchParams(location.search).has("kiosk");

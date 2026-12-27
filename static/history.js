@@ -1,6 +1,6 @@
 // Historie screen (one chart, the row you tap decides which) and the period charts in its sheets.
 
-import { $, $$, eur, fmt, isNum, kwh, pct, SOC_GREEN, SOC_RED, state, unit, ymd } from "./util.js";
+import { $, $$, eur, fmt, isNum, kwh, pct, SOC_GREEN, SOC_RED, state, unit, wide, ymd } from "./util.js";
 import { setV } from "./home.js";
 import { refreshSheet } from "./sheets.js";
 import { cellsChart, dmyTs, socChart } from "./screens.js";
@@ -86,6 +86,7 @@ export function kwhStrip(h, rows, width, opts = {}) {
 // The battery's charge level over a week, month or year: per day (per month for a year) a bar from
 // the lowest to the highest level, coloured by height like the Batterij chart (socColor).
 // opts.axis false: no slot labels (kwhStrip under it carries them); opts.low: a lower chart (Batterij's 30 days)
+let socSeq = 0; // a gradient per picture: each has its own height
 export function socRangeChart(h, ranges, width, opts = {}) {
   const axis = opts.axis !== false;
   const n = slotCount(h);
@@ -99,12 +100,12 @@ export function socRangeChart(h, ranges, width, opts = {}) {
   const ticks = !axis ? "" : slotTicks(h, n, cx, W, H);
   const off = (v) => ((1 - v / 100) * 100).toFixed(1);
   const st = (o, c) => `<stop offset="${o}%" stop-color="var(${c})"/>`;
-  const grad = `<linearGradient id="hsocg" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${y(100)}" y2="${y(0)}">${st(0, "--ok")}${st(off(SOC_GREEN), "--ok")}${st(off(SOC_GREEN), "--warn")}${st(off(SOC_RED), "--warn")}${st(off(SOC_RED), "--bad")}${st(100, "--bad")}</linearGradient>`;
+  const grad = `<linearGradient id="hsocg${++socSeq}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${y(100)}" y2="${y(0)}">${st(0, "--ok")}${st(off(SOC_GREEN), "--ok")}${st(off(SOC_GREEN), "--warn")}${st(off(SOC_RED), "--warn")}${st(off(SOC_RED), "--bad")}${st(100, "--bad")}</linearGradient>`;
   const bars = ranges.map((r) => {
     const i = slotOf(h, r.t, h.start);
     if (i < 0 || i >= n || !isNum(r.min) || !isNum(r.max)) return "";
     const top = y(r.max), hgt = Math.max(3, y(r.min) - top);   // a day at one level still shows a stub
-    return `<rect x="${(cx(i) - bw / 2).toFixed(1)}" y="${(top - (hgt === 3 ? 1.5 : 0)).toFixed(1)}" width="${bw.toFixed(1)}" height="${hgt.toFixed(1)}" rx="${Math.min(4, bw / 3).toFixed(1)}" fill="url(#hsocg)"><title>${slotLabel(h, i)}: ${fmt[0].format(r.min)}–${fmt[0].format(r.max)}%</title></rect>`;
+    return `<rect x="${(cx(i) - bw / 2).toFixed(1)}" y="${(top - (hgt === 3 ? 1.5 : 0)).toFixed(1)}" width="${bw.toFixed(1)}" height="${hgt.toFixed(1)}" rx="${Math.min(4, bw / 3).toFixed(1)}" fill="url(#hsocg${socSeq})"><title>${slotLabel(h, i)}: ${fmt[0].format(r.min)}–${fmt[0].format(r.max)}%</title></rect>`;
   }).join("");
   return `<svg viewBox="0 0 ${W} ${H}" role="img"><defs>${grad}</defs>${grid}${bars}${ticks}</svg>`;
 }
@@ -118,6 +119,9 @@ function histSocSvg(h, width) {
   const before = s?.first && new Date(s.end) <= new Date(s.first);
   return `<p class="empty">${!s ? "—" : before ? `Geen batterijgegevens: de metingen beginnen op ${dmyTs(s.first)}.` : "Geen batterijgegevens in deze periode."}</p>`;
 }
+// The least height of a period chart: more where it stands beside something taller (a wide screen).
+let minH = 160;
+export function atLeast(h, draw) { minH = Math.max(160, h); try { return draw(); } finally { minH = 160; } }
 // Bars for this period, last year's same period as a grey line with dots.
 export function histChart(h, key, color, width, digits) {
   const val = (x) => (key.endsWith("_eur") ? eur(x, 2) : `${fmt[digits].format(x)} ${key === "gas_m3" ? "m³" : "kWh"}`);
@@ -125,18 +129,15 @@ export function histChart(h, key, color, width, digits) {
   const now = new Array(n).fill(null), ly = new Array(n).fill(null);
   for (const b of h.buckets) { const i = slotOf(h, b.t, h.start); if (i >= 0 && i < n && isNum(b[key])) now[i] = b[key]; }
   for (const b of h.ly_buckets) { const i = slotOf(h, b.t, h.ly_start); if (i >= 0 && i < n && isNum(b[key])) ly[i] = b[key]; }
-  const W = Math.max(300, Math.round(width || 600)), H = Math.round(Math.min(230, Math.max(160, W * 0.34)));
+  const W = Math.max(300, Math.round(width || 600)), H = Math.round(Math.max(minH, Math.min(280, W * 0.34)));
   const L = 44, R = 6, T = 10, B = 24;
   const vals = [...now, ...ly].filter(isNum);
-  const max = Math.max(1, ...vals), min = Math.min(0, ...vals);
-  const span = max - min;
-  const step = [1, 2, 2.5, 5, 10].map((f) => f * 10 ** Math.floor(Math.log10(span / 3))).find((s) => span / s <= 4) || span / 3;
-  const top = Math.ceil(max / step) * step, floor = Math.floor(min / step) * step;
+  const { step, dg, top, floor } = niceAxis(Math.min(0, ...vals), Math.max(0.1, ...vals));
   const y = (v) => T + ((top - v) / (top - floor)) * (H - T - B);
   const slotW = (W - L - R) / n, cx = (i) => L + slotW * (i + 0.5);
   const bw = Math.max(2, Math.min(28, slotW * 0.62));
   let grid = "";
-  for (let v = floor; v <= top + 1e-9; v += step) grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="g"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" class="ax">${fmt[Number.isInteger(step) ? 0 : 1].format(v)}</text>`;
+  for (let v = floor; v <= top + 1e-9; v += step) grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="g"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" class="ax">${fmt[dg].format(v)}</text>`;
   const every = h.bucket === "month" ? (W < 420 ? 2 : 1) : h.bucket === "hour" ? (W < 420 ? 6 : 3) : h.unit === "week" ? 1 : W < 420 ? 7 : 5;
   const ticks = Array.from({ length: n }, (_, i) => i).filter((i) => h.unit === "month" ? (i === 0 || (i + 1) % every === 0) : i % every === 0)
     .map((i) => `<text x="${cx(i)}" y="${H - 6}" text-anchor="middle" class="ax">${slotLabel(h, i)}</text>`).join("");
@@ -193,7 +194,7 @@ export function periodChart(h, o, width) {
   }
   if (o.pct) { min = 0; max = 1; }
   if (-min < max * 0.02) min = 0; // a few Wh of export doesn't earn a band below zero (as dayChart)
-  const W = Math.max(300, Math.round(width || 600)), H = Math.round(Math.min(220, Math.max(160, W * 0.34)));
+  const W = Math.max(300, Math.round(width || 600)), H = Math.round(Math.max(minH, Math.min(280, W * 0.34)));
   const L = 44, R = o.line ? 36 : 6, T = 10, B = 24;
   const ax = o.pct ? { step: 0.25, dg: 0, top: 1, floor: 0 } : niceAxis(min, max);
   const y = (v) => T + ((ax.top - v) / (ax.top - ax.floor)) * (H - T - B);
@@ -243,7 +244,7 @@ function cumulChart(h, get, color, f, width) {
   };
   const now = run(histSlots(h, h.buckets, h.start, get)), ly = run(histSlots(h, h.ly_buckets, h.ly_start, get));
   if (![...now, ...ly].some(isNum)) return '<p class="empty">Geen gegevens in deze periode.</p>';
-  const W = Math.max(300, Math.round(width || 600)), H = Math.round(Math.min(220, Math.max(160, W * 0.34)));
+  const W = Math.max(300, Math.round(width || 600)), H = Math.round(Math.max(minH, Math.min(280, W * 0.34)));
   const L = 44, R = 6, T = 10, B = 24;
   const ax = niceAxis(0, Math.max(...[...now, ...ly].filter(isNum)));
   const y = (v) => T + ((ax.top - v) / ax.top) * (H - T - B);
@@ -342,7 +343,7 @@ export const histChartBlock = (c, i) => `${c.heading ? `<h3 class="sub">${c.head
 const amount = (x, u) => (!isNum(x) ? "—" : `${fmt[Math.abs(x) >= 100 ? 0 : 1].format(x)} ${u}`);
 const perBucket = (key, color) => ({
   svg: (h, w) => histChart(h, key, color, w, key === "gas_m3" || h.bucket === "hour" ? 2 : 1),
-  legend: () => `${sq(color, "deze periode")}${dash("vorig jaar")}`,
+  legend: (h) => `${sq(color, "deze periode")}${h.ly_buckets.some((b) => isNum(b[key])) ? dash("vorig jaar") : ""}`, // a day has it for sun and use only
 });
 const fromSheet = (key) => ({ svg: (h, w) => HIST_CHARTS[key](h).svg(w), legend: (h) => HIST_CHARTS[key](h).legend });
 const MEASURES = [
@@ -395,9 +396,9 @@ export function renderHistory() {
   setV("h-val", show(cur, a).replace(/^([\d.,]+) (.+)$/, "$1<small>$2</small>"));
   setV("h-cmp", compareLine(cur, h, a, b));
   setV("h-more", `Meer over ${cur.more || cur.name.toLowerCase()}`);
-  $("#hist-more").dataset.sheet = cur.sheet;
+  $("#hist-more").dataset.sheet = $("#hist-part").dataset.part = cur.sheet; // a phone opens the details, a wide screen has them under the chart
   const box = $("[data-hchart]"), hourCost = cur.id === "cost" && h.bucket === "hour";
-  box.innerHTML = hourCost ? '<p class="empty">Kosten zijn er per dag, niet per uur.</p>' : cur.svg(h, box.clientWidth);
+  box.innerHTML = hourCost ? '<p class="empty">Kosten zijn er per dag, niet per uur.</p>' : atLeast(wide.matches ? 250 : 0, () => cur.svg(h, box.clientWidth));
   setV("h-legend", hourCost ? "" : cur.legend(h));
   // a day that isn't over has only last year's whole day to compare with: the line under the big value says so, a bare % can't
   const partDay = h.running && h.unit === "day";
@@ -460,7 +461,7 @@ document.addEventListener("click", (e) => {
   if (u) { state.hist.unit = u.dataset.hunit; state.hist.anchor = todayIso(); state.hist.onToday = true; fetchHistory(); return; }
   const m = e.target.closest("[data-hm]");
   if (m) {
-    state.hist.measure = m.dataset.hm; hideTip(); renderHistory();
+    state.hist.measure = m.dataset.hm; hideTip(); renderHistory(); refreshSheet();
     // on a phone the rows can be below the chart they change: bring it back into view
     const card = $("#hist-card");
     if (card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });

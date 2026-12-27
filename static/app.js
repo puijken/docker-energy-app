@@ -6,7 +6,7 @@
 // rest is split by part: util.js (helpers, state), home.js (Thuis), sheets.js (the pop-ups), history.js,
 // screens.js (Geld, Contracten, Meer, Batterij), detail.js (day charts), touch.js (chart values, swipe).
 
-import { $, $$, esc, setTZ, state, TZ, wallMode } from "./util.js";
+import { $, $$, esc, setTZ, state, TZ, wallMode, wide } from "./util.js";
 import { flowSvg, renderFreshness, renderLive, renderStatus, renderToday, renderWallFoot } from "./home.js";
 import { refreshParts, refreshSheet } from "./sheets.js";
 import { hideTip } from "./touch.js";
@@ -73,7 +73,9 @@ function startScreenData(name) {
   const every = (f, s = 60) => { f(); timer = setInterval(f, s * 1000); };
   if (["meer", "stekkers", "basislast", "records", "status"].includes(name)) every(fetchMeer);
   if (name === "uitleg") renderGlossary();
-  if (name === "contracten") fetchContracts();
+  // the parts only a tablet or computer shows: the battery and the plugs per year on Thuis, the contracts on Geld
+  if (name === "thuis" && wide.matches) every(() => { fetchBattery(); fetchMeer(); });
+  if (name === "contracten" || (name === "geld" && wide.matches)) fetchContracts();
   if (name === "geld") every(fetchMoney);
   if (TABS_OF_BATTERY.includes(name)) every(fetchBattery, Math.max(30, state.config.batteryInterval || 60));
   if (name === "historie") {
@@ -84,6 +86,7 @@ function startScreenData(name) {
   }
 }
 window.addEventListener("hashchange", showScreen);
+wide.addEventListener("change", () => startScreenData(currentScreen()));
 let resizeTimer = null;
 window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redraw, 200); });
 
