@@ -27,8 +27,9 @@ export function maybeFetchSolar() {
 
 const hmRange = (a, b) => (a && b ? `${hm(a)}–${hm(b)}` : "");
 
-// The per-string table, a line about low voltage when there is something to say, and the hour chart.
-export function stringsBlock(day) {
+// The parts of the Zon sheet per string: the table (behind "Hoe berekend"), a line about low voltage
+// when there is something to say, and the chart's legend.
+export function stringsInfo(day) {
   const s = state.live?.strings;
   const live = !!s?.strings_time;
   const cell = (f) => STRINGS.map(([key]) => `<td>${f(key)}</td>`).join("");
@@ -62,8 +63,8 @@ export function stringsBlock(day) {
     return "";
   }).join("");
 
-  const legend = `<p class="legend">${STRINGS.map(([, name, c]) => `<span><i class="sq" style="--c:${c}"></i>${name}</span>`).join("")}<span><i class="ln dash" style="border-top-color:var(--fg)"></i>verwacht ≈</span><span><i class="ln" style="--c:var(--bad)"></i>lage spanning</span><span>Wh per uur</span></p>`;
-  return `<h4 class="sub">Per string</h4>${table}${lines}<div class="chart" data-solar-chart></div>${day ? legend : ""}`;
+  const legend = `<p class="legend">${STRINGS.map(([, name, c]) => `<span><i class="sq" style="--c:${c}"></i>${name}</span>`).join("")}<span><i class="ln dash" style="border-top-color:var(--fg)"></i>verwacht ≈</span>${STRINGS.some(([k]) => day?.[`${k}_low_min`] > 0) ? '<span><i class="ln" style="--c:var(--bad)"></i>lage spanning</span>' : ""}<span>Wh per uur</span></p>`;
+  return { table, lines, legend };
 }
 
 // Today per hour: a bar per string (measured DC Wh), a dashed tick at that string's forecast, and a red
@@ -105,7 +106,7 @@ export function solarChart(day, width) {
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Zon per string per uur, vandaag">${grid.join("")}${bars}</svg>`;
 }
 
-// ---------- today per hour behind the Huis, Net, Gas, Buiten and plug sheets (/api/detail) ----------
+// ---------- today per hour behind the Huis, Net, Gas and plug sheets (/api/detail) ----------
 // Read on demand like the Zon sheet: when one of these sheets is drawn and the data is older than
 // DETAIL_INTERVAL; every attempt counts, so a failing read is retried after the interval.
 state.detailAt = 0;
@@ -130,10 +131,10 @@ export function maybeFetchBattery() {
 }
 
 const hourRange = (iso) => { const a = hm(iso); return `${a}–${String((+a.slice(0, 2) + 1) % 24).padStart(2, "0")}:00`; };
-// The hour of the day's rows with the highest value, as "18:00–19:00 · 1,2 kWh".
+// The hour of the day's rows with the highest value, as "1,2 kWh, 18:00–19:00".
 export function peakHour(hours, key, u, d = 1) {
   const best = (hours || []).filter((h) => isNum(h[key])).reduce((a, h) => (!a || h[key] > a[key] ? h : a), null);
-  return best && best[key] >= 0.5 * 10 ** -d ? `${hourRange(best.hour)} · ${fmt[d].format(best[key])} ${u}` : "—";
+  return best && best[key] >= 0.5 * 10 ** -d ? `${fmt[d].format(best[key])} ${u}, ${hourRange(best.hour)}` : "—";
 }
 
 // One chart for a day per hour. bars: [{key, color, neg}] (a neg bar goes below zero, e.g. export);
@@ -191,8 +192,8 @@ export function dayChart(day, { bars, tick, line, width, digits = 1, tipFmt = (v
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Vandaag per uur">${grid.join("")}<line x1="${L}" x2="${W - R}" y1="${f1(y(0))}" y2="${f1(y(0))}" class="g" style="stroke:var(--muted);opacity:.5"/>${cols}${lineSvg}</svg>`;
 }
 
-// A chart block in a sheet: heading, the chart (drawn in after(), at the sheet's width) and a legend.
-export const chartBlock = (key, title, legend) => `<h4 class="sub">${title}</h4><div class="chart" data-dchart="${key}"></div><p class="legend">${legend}</p>`;
+// A chart in a sheet (drawn in after(), at the sheet's width) with its legend line under it.
+export const chartBlock = (key, legendHtml) => `<div class="chart" data-dchart="${key}"></div>${legendHtml}`;
 export const drawChart = (key, opts) => () => { const box = $(`[data-dchart="${key}"]`); if (box) box.innerHTML = dayChart(state.detail?.data, { ...opts, width: box.clientWidth }); };
 export const sq = (c, t) => `<span><i class="sq" style="--c:${c}"></i>${t}</span>`;
 export const dash = (t, c = "var(--fg)") => `<span><i class="ln dash" style="border-top-color:${c}"></i>${t}</span>`;
@@ -202,7 +203,7 @@ export function outdoorRange() {
   const pts = state.detail?.data?.outdoor || [];
   if (!pts.length) return "—";
   const lo = pts.reduce((a, p) => (p.c < a.c ? p : a)), hi = pts.reduce((a, p) => (p.c > a.c ? p : a));
-  return `laagst ${fmt[1].format(lo.c)} °C (${hm(lo.time)}) · hoogst ${fmt[1].format(hi.c)} °C (${hm(hi.time)})`;
+  return `${num(lo.c)} tot ${num(hi.c)} °C`;
 }
 // Yesterday up to the same time of day: whole hours that have passed, the running hour pro rata.
 export function yesterdaySoFar(hours) {
@@ -214,10 +215,4 @@ export function yesterdaySoFar(hours) {
     sum += h.y_house_kwh * Math.min(1, (now - t) / 3600000); any = true;
   }
   return any ? sum : null;
-}
-// Per plug: 24 small bars of mean power per hour today.
-export function plugSpark(w, max) {
-  const n = (w || []).length || 24, W = 96, H = 22, bw = W / n;
-  return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">${(w || []).map((v, i) => (isNum(v) && v > 0 && max > 0
-    ? `<rect x="${(i * bw).toFixed(1)}" y="${(H - (v / max) * H).toFixed(1)}" width="${Math.max(1, bw - 1).toFixed(1)}" height="${((v / max) * H).toFixed(1)}" fill="var(--huis)"/>` : "")).join("")}</svg>`;
 }

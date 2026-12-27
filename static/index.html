@@ -57,9 +57,9 @@
       <section class="card" aria-labelledby="h-vandaag">
         <h2 id="h-vandaag">Vandaag <em>00:00 – nu</em></h2>
         <div class="kpis">
-          <button type="button" class="kpi" data-sheet="opgewekt"><span class="l"><i class="sw" style="--c:var(--zon)"></i>Opgewekt · <i class="sw" style="--c:var(--deel)"></i>benut</span><span class="val" data-v="opgewekt">—</span></button>
-          <button type="button" class="kpi" data-sheet="verbruik"><span class="l"><i class="sw" style="--c:var(--huis)"></i>Verbruik</span><span class="val" data-v="verbruik">—</span></button>
-          <button type="button" class="kpi" data-sheet="zelfvoorzienend"><span class="l"><i class="sw" style="--c:var(--deel)"></i>Zelfvoorzienend</span><span class="val" data-v="zelfvoorzienend">—</span></button>
+          <button type="button" class="kpi" data-sheet="zon"><span class="l"><i class="sw" style="--c:var(--zon)"></i>Opgewekt · <i class="sw" style="--c:var(--deel)"></i>benut</span><span class="val" data-v="opgewekt">—</span></button>
+          <button type="button" class="kpi" data-sheet="huis"><span class="l"><i class="sw" style="--c:var(--huis)"></i>Verbruik</span><span class="val" data-v="verbruik">—</span></button>
+          <button type="button" class="kpi" data-sheet="net"><span class="l"><i class="sw" style="--c:var(--deel)"></i>Zelfvoorzienend</span><span class="val" data-v="zelfvoorzienend">—</span></button>
           <button type="button" class="kpi" data-sheet="net"><span class="l"><i class="sw" style="--c:var(--uit)"></i>Afgenomen · <i class="sw" style="--c:var(--terug)"></i>terug</span><span class="val" data-v="net">—</span></button>
         </div>
         <p class="note" data-note="today" hidden>“—”: nog geen meterstanden van vandaag.</p>
@@ -68,13 +68,13 @@
 
       <section class="card" aria-labelledby="h-batterij">
         <h2 id="h-batterij">Batterij <em id="bat-label">live</em></h2>
-        <button type="button" class="batrow" data-sheet="laadniveau" aria-label="Laadniveau">
+        <button type="button" class="batrow" data-sheet="batterij" aria-label="Laadniveau">
           <span class="batbar"><span data-bar></span><span class="lim" data-lim></span></span>
           <b class="num" data-v="soc">—</b>
         </button>
         <div class="kpis">
-          <button type="button" class="kpi" data-sheet="beschikbaar"><span class="l">Nog beschikbaar</span><span class="val" data-v="beschikbaar">—</span></button>
-          <button type="button" class="kpi" data-sheet="geladen"><span class="l">Vandaag geladen · ontladen</span><span class="val" data-v="geladen">—</span></button>
+          <button type="button" class="kpi" data-sheet="batterij"><span class="l">Nog beschikbaar</span><span class="val" data-v="beschikbaar">—</span></button>
+          <button type="button" class="kpi" data-sheet="batterij"><span class="l">Vandaag geladen · ontladen</span><span class="val" data-v="geladen">—</span></button>
         </div>
         <a class="more" data-link="battery" hidden>Batterij in Grafana ›</a>
       </section>
@@ -82,16 +82,16 @@
       <section class="card" aria-labelledby="h-verwacht">
         <h2 id="h-verwacht">Zon verwacht <em id="fc-label">—</em></h2>
         <div class="kpis">
-          <button type="button" class="kpi calc" data-sheet="verwacht"><span class="l"><i class="sw" style="--c:var(--zon)"></i>Nog vandaag <span class="chip">verwachting</span></span><span class="val" data-v="fc-rest">—</span><span class="sub" data-v="fc-rest-sub"></span></button>
-          <button type="button" class="kpi calc" data-sheet="verwacht"><span class="l"><i class="sw" style="--c:var(--zon)"></i>Morgen <span class="chip">verwachting</span></span><span class="val" data-v="fc-morgen">—</span><span class="sub" data-v="fc-morgen-sub"></span></button>
+          <button type="button" class="kpi calc" data-sheet="verwacht"><span class="l"><i class="sw" style="--c:var(--zon)"></i>Nog vandaag</span><span class="val" data-v="fc-rest">—</span><span class="sub" data-v="fc-rest-sub"></span></button>
+          <button type="button" class="kpi calc" data-sheet="verwacht"><span class="l"><i class="sw" style="--c:var(--zon)"></i>Morgen</span><span class="val" data-v="fc-morgen">—</span><span class="sub" data-v="fc-morgen-sub"></span></button>
         </div>
       </section>
 
       <section class="card" aria-labelledby="h-geld">
         <h2 id="h-geld">Geld vandaag <em>00:00 – nu</em></h2>
         <div class="kpis">
-          <button type="button" class="kpi" data-sheet="rekening"><span class="l">Energierekening</span><span class="val" data-v="rekening">—</span><span class="sub" data-v="rekening-sub"></span></button>
-          <button type="button" class="kpi calc" data-sheet="bespaard"><span class="l">Bespaard door batterij <span class="chip">berekend</span></span><span class="val" data-v="bespaard">—</span><span class="sub">zonder salderen</span></button>
+          <button type="button" class="kpi" data-sheet="kosten:dag"><span class="l">Energierekening</span><span class="val" data-v="rekening">—</span><span class="sub" data-v="rekening-sub"></span></button>
+          <button type="button" class="kpi calc" data-sheet="bespaard:dag"><span class="l">Bespaard door batterij</span><span class="val" data-v="bespaard">—</span><span class="sub">berekend, zonder salderen</span></button>
         </div>
       </section>
     </div>
@@ -128,8 +128,8 @@
         <h2 id="h-hgas">Gas en graaddagen</h2>
         <div class="kpis">
           <button type="button" class="kpi" data-sheet="hgas"><span class="l"><i class="sw" style="--c:var(--gas)"></i>Gas</span><span class="val" data-v="h-gas">—</span><span class="sub" data-v="h-gas-ly"></span></button>
-          <button type="button" class="kpi" data-sheet="hgraad"><span class="l">Graaddagen</span><span class="val" data-v="h-graad">—</span><span class="sub" data-v="h-graad-ly"></span></button>
-          <button type="button" class="kpi" data-sheet="hgpg"><span class="l">Gas per graaddag</span><span class="val" data-v="h-gpg">—</span><span class="sub" data-v="h-gpg-ly"></span></button>
+          <button type="button" class="kpi" data-sheet="hgas"><span class="l">Graaddagen</span><span class="val" data-v="h-graad">—</span><span class="sub" data-v="h-graad-ly"></span></button>
+          <button type="button" class="kpi" data-sheet="hgas"><span class="l">Gas per graaddag</span><span class="val" data-v="h-gpg">—</span><span class="sub" data-v="h-gpg-ly"></span></button>
         </div>
       </section>
       <!-- Batterij: the selected period's charge, discharge, socket, output and conversion loss (app_history.battery,
@@ -174,8 +174,8 @@
       </section>
       <section class="card" aria-labelledby="h-hsoc">
         <h2 id="h-hsoc">Batterij <em data-v="h-soc-sub"></em></h2>
-        <button type="button" class="chart" data-sheet="hsoc" aria-label="Laadniveau, laden en ontladen van de batterij in deze periode" data-hsoc></button>
-        <p class="legend"><span data-v="h-soc-lg1"></span><span><i class="sq" style="--c:var(--uit)"></i>ontladen</span><span><i class="sq" style="--c:var(--eigen)"></i>laden</span><span data-v="h-soc-lg2"></span></p>
+        <button type="button" class="chart" data-sheet="hbatterij" aria-label="Laadniveau, laden en ontladen van de batterij in deze periode" data-hsoc></button>
+        <p class="legend"><span data-v="h-soc-lg1"></span><span><i class="sq" style="--c:var(--bat)"></i>laden</span><span><i class="sq" style="--c:var(--bat-uit)"></i>ontladen</span><span data-v="h-soc-lg2"></span></p>
       </section>
     </div>
   </main>
@@ -186,14 +186,14 @@
       <section class="card" aria-labelledby="h-grek">
         <h2 id="h-grek">Energierekening <em><a href="#contracten">Contracten ›</a></em></h2>
         <div class="kpis">
-          <button type="button" class="kpi" data-sheet="gmaand"><span class="l">Deze maand</span><span class="val" data-v="g-maand">—</span><span class="sub" data-v="g-maand-sub"></span></button>
-          <button type="button" class="kpi" data-sheet="gjaar"><span class="l">Dit jaar</span><span class="val" data-v="g-jaar">—</span><span class="sub" data-v="g-jaar-sub"></span></button>
+          <button type="button" class="kpi" data-sheet="kosten:maand"><span class="l">Deze maand</span><span class="val" data-v="g-maand">—</span><span class="sub" data-v="g-maand-sub"></span></button>
+          <button type="button" class="kpi" data-sheet="kosten:jaar"><span class="l">Dit jaar</span><span class="val" data-v="g-jaar">—</span><span class="sub" data-v="g-jaar-sub"></span></button>
         </div>
       </section>
 
       <section class="card" aria-labelledby="h-gmnd">
         <h2 id="h-gmnd">Energierekening per maand <em>€</em></h2>
-        <button type="button" class="chart" data-sheet="gmaanden" aria-label="Energierekening per maand" data-gchart></button>
+        <button type="button" class="chart" data-sheet="kosten:jaar" aria-label="Energierekening per maand" data-gchart></button>
         <p class="legend"><span><i class="sq" style="--c:var(--accent)"></i>dit jaar</span><span><i class="ln dash" style="border-top-color:var(--ref)"></i>vorig jaar</span></p>
         <a class="more" data-link="money" hidden>Geld in Grafana ›</a>
       </section>
@@ -203,11 +203,11 @@
       <section class="card" aria-labelledby="h-gbes">
         <h2 id="h-gbes">Bespaard door de batterij <em><span class="chip">berekend</span></em></h2>
         <div class="kpis kpis3">
-          <button type="button" class="kpi calc" data-sheet="gbespaard"><span class="l">Vandaag</span><span class="val" data-v="g-bv">—</span></button>
-          <button type="button" class="kpi calc" data-sheet="gbespaard"><span class="l">Deze maand</span><span class="val" data-v="g-bm">—</span></button>
-          <button type="button" class="kpi calc" data-sheet="gbespaard"><span class="l">Sinds installatie</span><span class="val" data-v="g-bt">—</span><span class="sub" data-v="g-bt-sub"></span></button>
+          <button type="button" class="kpi calc" data-sheet="bespaard:dag"><span class="l">Vandaag</span><span class="val" data-v="g-bv">—</span></button>
+          <button type="button" class="kpi calc" data-sheet="bespaard:maand"><span class="l">Deze maand</span><span class="val" data-v="g-bm">—</span></button>
+          <button type="button" class="kpi calc" data-sheet="bespaard:totaal"><span class="l">Sinds installatie</span><span class="val" data-v="g-bt">—</span><span class="sub" data-v="g-bt-sub"></span></button>
         </div>
-        <button type="button" class="payback" data-sheet="gbespaard" data-payback hidden>
+        <button type="button" class="payback" data-sheet="bespaard:totaal" data-payback hidden>
           <span class="batbar"><span data-pbar></span></span><span class="sub" data-v="g-pb"></span>
         </button>
         <p class="note" data-gnote hidden>Nog alleen vandaag: de eerdere dagen worden nog niet opgeteld (de dagtaak in de database staat nog niet aan).</p>
@@ -267,7 +267,7 @@
 
       <section class="card" aria-labelledby="h-mstek30">
         <h2 id="h-mstek30">Stekkers per jaar <em>laatste 30 dagen</em></h2>
-        <button type="button" class="tbtn" data-sheet="mstekjaar" aria-label="Stekkers per jaar, hoe berekend">
+        <button type="button" class="tbtn" data-sheet="plugs" aria-label="Stekkers per jaar, hoe berekend">
           <table class="t27 tplugs tp30"><thead><tr><th></th><th>30 dagen</th><th>per dag</th><th>per jaar</th></tr></thead><tbody data-mplugs30></tbody></table>
         </button>
         <a class="more" data-link="plugs" hidden>Stekkers in Grafana ›</a>
@@ -312,24 +312,24 @@
     <div class="side">
       <section class="card" aria-labelledby="h-bnu">
         <h2 id="h-bnu">Nu <em>live</em></h2>
-        <button type="button" class="batrow" data-sheet="laadniveau" aria-label="Laadniveau">
+        <button type="button" class="batrow" data-sheet="batterij" aria-label="Laadniveau">
           <span class="batbar"><span data-bar></span><span class="lim" data-lim></span></span>
           <b class="num" data-v="soc">—</b>
         </button>
         <div class="kpis kpis3">
           <button type="button" class="kpi" data-sheet="batterij"><span class="l">Vermogen cellen</span><span class="val" data-v="bat-w">—</span><span class="sub" data-v="bat-state"></span></button>
-          <button type="button" class="kpi" data-sheet="beschikbaar"><span class="l">Nog beschikbaar</span><span class="val" data-v="beschikbaar">—</span></button>
-          <button type="button" class="kpi" data-sheet="temperatuur"><span class="l">Temperatuur</span><span class="val" data-v="bat-temp">—</span><span class="sub" data-v="bat-temp-sub"></span></button>
+          <button type="button" class="kpi" data-sheet="batterij"><span class="l">Nog beschikbaar</span><span class="val" data-v="beschikbaar">—</span></button>
+          <button type="button" class="kpi" data-sheet="batterij"><span class="l">Temperatuur</span><span class="val" data-v="bat-temp">—</span><span class="sub" data-v="bat-temp-sub"></span></button>
         </div>
       </section>
 
       <section class="card" aria-labelledby="h-gel">
         <h2 id="h-gel">Geladen en ontladen</h2>
         <div class="kpis">
-          <button type="button" class="kpi" data-sheet="geladen"><span class="l">Vandaag geladen · ontladen</span><span class="val" data-v="geladen">—</span><span class="sub" data-v="socket-today"></span></button>
-          <button type="button" class="kpi" data-sheet="sindsnieuw"><span class="l">Sinds nieuw geladen · ontladen</span><span class="val" data-v="sinds-nieuw">—</span><span class="sub" data-v="sinds-nieuw-sub"></span></button>
-          <button type="button" class="kpi" data-sheet="celrendement"><span class="l">Rendement aan de cellen</span><span class="val" data-v="celrendement">—</span><span class="sub">laatste 30 dagen</span></button>
-          <button type="button" class="kpi" data-sheet="verlies"><span class="l">Verlies bij omzetten</span><span class="val" data-v="verlies">—</span><span class="sub" data-v="verlies-sub">laatste 30 dagen</span></button>
+          <button type="button" class="kpi" data-sheet="batterij"><span class="l">Vandaag geladen · ontladen</span><span class="val" data-v="geladen">—</span><span class="sub" data-v="socket-today"></span></button>
+          <button type="button" class="kpi" data-sheet="gezondheid"><span class="l">Sinds nieuw geladen · ontladen</span><span class="val" data-v="sinds-nieuw">—</span><span class="sub" data-v="sinds-nieuw-sub"></span></button>
+          <button type="button" class="kpi" data-sheet="rendement"><span class="l">Rendement aan de cellen</span><span class="val" data-v="celrendement">—</span><span class="sub">laatste 30 dagen</span></button>
+          <button type="button" class="kpi" data-sheet="rendement"><span class="l">Verlies bij omzetten</span><span class="val" data-v="verlies">—</span><span class="sub" data-v="verlies-sub">laatste 30 dagen</span></button>
         </div>
       </section>
 
@@ -338,9 +338,9 @@
         <div class="kpis kpis3">
           <button type="button" class="kpi" data-sheet="gezondheid"><span class="l">Gezondheid (SOH)</span><span class="val" data-v="soh">—</span><span class="sub">zoals de batterij meldt</span></button>
           <button type="button" class="kpi" data-sheet="gezondheid"><span class="l">Capaciteit</span><span class="val" data-v="rated">—</span><span class="sub">volgens de batterij</span></button>
-          <button type="button" class="kpi" data-sheet="cycli"><span class="l">Volle cycli</span><span class="val" data-v="cycli">—</span><span class="sub">sinds nieuw</span></button>
-          <button type="button" class="kpi" data-sheet="temperatuur"><span class="l">Temperatuur vandaag</span><span class="val" data-v="temp-range">—</span></button>
-          <button type="button" class="kpi" data-sheet="standby"><span class="l">Stand-byverbruik</span><span class="val" data-v="standby">—</span><span class="sub" data-v="standby-sub"></span></button>
+          <button type="button" class="kpi" data-sheet="gezondheid"><span class="l">Volle cycli</span><span class="val" data-v="cycli">—</span><span class="sub">sinds nieuw</span></button>
+          <button type="button" class="kpi" data-sheet="batterij"><span class="l">Temperatuur vandaag</span><span class="val" data-v="temp-range">—</span></button>
+          <button type="button" class="kpi" data-sheet="gezondheid"><span class="l">Stand-byverbruik</span><span class="val" data-v="standby">—</span><span class="sub" data-v="standby-sub"></span></button>
         </div>
         <a class="more" data-link="tech" hidden>Batterij in Techniek ›</a>
       </section>
@@ -348,7 +348,7 @@
       <section class="card" aria-labelledby="h-b30">
         <h2 id="h-b30">Laatste 30 dagen <em>per dag</em></h2>
         <button type="button" class="chart" data-sheet="b30" aria-label="Laadniveau, laden en ontladen per dag, laatste 30 dagen" data-b30-chart></button>
-        <p class="legend"><span>laadniveau: laagste – hoogste</span><span><i class="sq" style="--c:var(--uit)"></i>ontladen</span><span><i class="sq" style="--c:var(--eigen)"></i>laden</span><span>kWh</span></p>
+        <p class="legend"><span>laadniveau: laagste – hoogste</span><span><i class="sq" style="--c:var(--bat)"></i>laden</span><span><i class="sq" style="--c:var(--bat-uit)"></i>ontladen</span><span>kWh</span></p>
       </section>
     </div>
 
@@ -357,8 +357,8 @@
       <section class="card" aria-labelledby="h-socdag">
         <h2 id="h-socdag">Laadniveau vandaag <em>00:00 – nu</em></h2>
         <!-- 075: the charge level with, under it on the same time axis, the power of the cells (one card since 2026-11-29) -->
-        <button type="button" class="chart" data-sheet="socdag" aria-label="Laadniveau en vermogen van de cellen vandaag" data-soc-chart></button>
-        <p class="legend"><span data-v="soc-range"></span><span><i class="sq" style="--c:var(--uit)"></i>ontladen</span><span><i class="sq" style="--c:var(--eigen)"></i>laden</span><span>kW, per 5 min</span></p>
+        <button type="button" class="chart" data-sheet="batterij" aria-label="Laadniveau en vermogen van de cellen vandaag" data-soc-chart></button>
+        <p class="legend"><span data-v="soc-range"></span><span><i class="sq" style="--c:var(--bat)"></i>laden</span><span><i class="sq" style="--c:var(--bat-uit)"></i>ontladen</span><span>kW, per 5 min</span></p>
         <a class="more" data-link="battery" hidden>Laadniveau in Grafana ›</a>
       </section>
 

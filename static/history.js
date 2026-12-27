@@ -57,15 +57,15 @@ function slotLabel(h, i) {
   return String(new Date(Date.UTC(y, m - 1, d + i)).getUTCDate());
 }
 
-// Charged (below the line, green) and discharged (above, red) kWh per slot, as a strip under
-// socRangeChart: same margins and slots, so each day's bars sit under its charge-level bar. The
-// signs follow the Batterij screen's power strip (discharging above). rows: [{t, charged, discharged}].
+// Charged (above the line) and discharged (below, lighter) kWh per slot, as a strip under
+// socRangeChart: same margins and slots, so each day's bars sit under its charge-level bar. Up is
+// into the battery, as in the Batterij screen's power strip. rows: [{t, charged, discharged}].
 export function kwhStrip(h, rows, width, opts = {}) {
   const n = slotCount(h);
   const W = Math.max(300, Math.round(width || 600)), H = opts.low ? Math.round(Math.min(105, Math.max(95, W * 0.18))) : Math.round(Math.min(140, Math.max(110, W * 0.22)));
   const L = 38, R = 6, T = 8, B = 24;
   const nice = (v) => [0.5, 1, 2, 3, 5, 7.5, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300].find((s) => s >= v) ?? Math.ceil(v / 100) * 100;
-  const top = nice(Math.max(0.5, ...rows.map((r) => r.discharged || 0))), bot = nice(Math.max(0.5, ...rows.map((r) => r.charged || 0)));
+  const top = nice(Math.max(0.5, ...rows.map((r) => r.charged || 0))), bot = nice(Math.max(0.5, ...rows.map((r) => r.discharged || 0)));
   const y = (v) => T + ((top - v) / (top + bot)) * (H - T - B);
   const slotW = (W - L - R) / n, cx = (i) => L + slotW * (i + 0.5), bw = Math.max(3, Math.min(18, slotW * 0.55));
   const lab = (v) => fmt[v < 1 ? 1 : 0].format(v);
@@ -74,8 +74,8 @@ export function kwhStrip(h, rows, width, opts = {}) {
     const i = slotOf(h, r.t, h.start);
     if (i < 0 || i >= n) return "";
     const x = (cx(i) - bw / 2).toFixed(1), rx = Math.min(3, bw / 3).toFixed(1);
-    const up = isNum(r.discharged) && r.discharged > 0 ? `<rect x="${x}" y="${y(r.discharged).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(0) - y(r.discharged)).toFixed(1)}" rx="${rx}" fill="var(--uit)"/>` : "";
-    const dn = isNum(r.charged) && r.charged > 0 ? `<rect x="${x}" y="${y(0).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(-r.charged) - y(0)).toFixed(1)}" rx="${rx}" fill="var(--eigen)"/>` : "";
+    const up = isNum(r.charged) && r.charged > 0 ? `<rect x="${x}" y="${y(r.charged).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(0) - y(r.charged)).toFixed(1)}" rx="${rx}" fill="var(--bat)"/>` : "";
+    const dn = isNum(r.discharged) && r.discharged > 0 ? `<rect x="${x}" y="${y(0).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(-r.discharged) - y(0)).toFixed(1)}" rx="${rx}" fill="var(--bat-uit)"/>` : "";
     const hit = `<rect x="${(cx(i) - slotW / 2).toFixed(1)}" y="${T}" width="${slotW.toFixed(1)}" height="${H - T - B}" fill="transparent"><title>${slotLabel(h, i)}: geladen ${fmt[1].format(r.charged ?? 0)} · ontladen ${fmt[1].format(r.discharged ?? 0)} kWh</title></rect>`;
     return up + dn + hit;
   }).join("");
@@ -108,21 +108,23 @@ export function socRangeChart(h, ranges, width, opts = {}) {
   return `<svg viewBox="0 0 ${W} ${H}" role="img"><defs>${grad}</defs>${grid}${bars}${ticks}</svg>`;
 }
 
+// The charge level and, under it, the cells' power (a day) or charged/discharged kWh per slot
+// (app_history_soc, 078); also in the Batterij sheet of Historie.
+export function histSocSvg(h, width) {
+  const s = h?.soc;
+  if (s?.unit === "day" && s.points?.length) return socChart(s.points, s.start, s.end, width, { axis: false }) + cellsChart(s.points, s.start, s.end, width, { strip: true });
+  if (s && s.unit !== "day" && s.ranges?.length) return socRangeChart(h, s.ranges, width, { axis: false }) + kwhStrip(h, s.kwh || [], width);
+  const before = s?.first && new Date(s.end) <= new Date(s.first);
+  return `<p class="empty">${!s ? "—" : before ? `Geen batterijgegevens: de metingen beginnen op ${dmyTs(s.first)}.` : "Geen batterijgegevens in deze periode."}</p>`;
+}
 function renderHistSoc(h) {
   const box = $("[data-hsoc]");
   if (!box) return;
   const s = h?.soc;
-  const hasDay = s?.unit === "day" && s.points?.length, hasRange = s && s.unit !== "day" && s.ranges?.length;
   setV("h-soc-sub", s?.unit === "day" ? "per 5 minuten" : s?.unit === "year" ? "per maand" : "per dag");
   setV("h-soc-lg1", s?.unit === "day" ? "" : "laadniveau: laagste – hoogste");
   setV("h-soc-lg2", s?.unit === "day" ? "kW, per 5 min" : "kWh");
-  // under the charge level: the cells' power (a day) or charged/discharged kWh per slot (app_history_soc, 078)
-  if (hasDay) box.innerHTML = socChart(s.points, s.start, s.end, box.clientWidth, { axis: false }) + cellsChart(s.points, s.start, s.end, box.clientWidth, { strip: true });
-  else if (hasRange) box.innerHTML = socRangeChart(h, s.ranges, box.clientWidth, { axis: false }) + kwhStrip(h, s.kwh || [], box.clientWidth);
-  else {
-    const before = s?.first && new Date(s.end) <= new Date(s.first);
-    box.innerHTML = `<p class="empty">${!s ? "—" : before ? `Geen batterijgegevens: de metingen beginnen op ${dmyTs(s.first)}.` : "Geen batterijgegevens in deze periode."}</p>`;
-  }
+  box.innerHTML = histSocSvg(h, box.clientWidth);
 }
 
 // Bars for this period, last year's same period as a grey line with dots.
@@ -156,8 +158,7 @@ export function histChart(h, key, color, width, digits) {
   return `<svg viewBox="0 0 ${W} ${H}" role="img">${grid}${bars}<path d="${line}" fill="none" stroke="var(--ref)" stroke-width="1.5" stroke-dasharray="4 3"/>${dots}${ticks}</svg>`;
 }
 
-// ---------- charts in the Historie sheets: one chart of the selected period per sheet ----------
-const bucketWord = (h) => (h?.bucket === "hour" ? "Per uur" : h?.bucket === "month" ? "Per maand" : "Per dag");
+// ---------- charts in the Historie sheets ----------
 const clamp01 = (x) => (isNum(x) ? Math.min(1, Math.max(0, x)) : null);
 // Values per slot of the period (rows with t, positioned like histChart); rows in one slot are summed.
 function histSlots(h, rows, start, get) {
@@ -265,17 +266,15 @@ function cumulChart(h, get, color, f, width) {
   return `<svg viewBox="0 0 ${W} ${H}" role="img">${grid}<path d="${path(ly)}" fill="none" stroke="var(--ref)" stroke-width="1.5" stroke-dasharray="4 3"/>${endDot(ly, "var(--ref)")}<path d="${path(now)}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round"/>${endDot(now, color)}${hits}${slotTicks(h, n, cx, W, H)}</svg>`;
 }
 
-// The chart of each Historie sheet: { legend, svg(width), heading?, after?, note? } (after: a line under
-// the legend; note: how the per-hour figures are made, shown for a day instead of the general per-hour
-// row), or null when the unit has none.
+// The chart of each Historie sheet: { legend, svg(width), heading?, note? } (heading: above a sheet's
+// second chart; note: how the per-hour figures are made, shown for a day instead of the general
+// per-hour line), or null when the unit has none.
 const kwhF = (h) => (x) => `${fmt[h.bucket === "hour" ? 2 : 1].format(x)} kWh`;
 const pctF = (x) => `${fmt[0].format(x * 100)} %`;
 export const HIST_CHARTS = {
   cumul: (key, color, label) => (h) => ({
-    heading: "Opgeteld door de periode",
-    legend: `${lineLg("deze periode", color)}${dash("vorig jaar")}<span>${label}</span>`,
+    legend: `${lineLg("deze periode", color)}${dash("vorig jaar")}<span>${label}, opgeteld</span>`,
     svg: (w) => cumulChart(h, (b) => b[key], color, kwhF(h), w),
-    after: "Opgeteld van het begin van de periode; ligt de lijn boven de grijze, dan zit je voor op vorig jaar.",
   }),
   hzelfv: (h) => ({
     legend: `${sq("var(--deel)", "deel van het verbruik uit eigen zon")}`,
@@ -298,10 +297,10 @@ export const HIST_CHARTS = {
     note: "uit de tellers van de slimme meter: de stand aan het begin van het volgende uur − die aan het begin van dit uur; opgeteld gelijk aan het dagtotaal",
   }),
   hrekening: (h) => (h.bucket === "hour" ? null : {
-    legend: `${sq("var(--uit)", "stroom")}${sq("var(--gas)", "gas")}${sq("var(--deel)", "vaste kosten")}${h.buckets.some((b) => b.feedin_cost_eur > 0) ? sq("var(--warn)", "terugleverkosten") : ""}${sq("var(--eigen)", "teruglevering (onder de lijn)")}<span><i class="ln" style="--c:var(--fg)"></i>totaal</span>${dash("totaal vorig jaar")}`,
+    legend: `${sq("var(--uit)", "stroom")}${sq("var(--gas)", "gas")}${sq("var(--accent)", "vaste kosten")}${h.buckets.some((b) => b.feedin_cost_eur > 0) ? sq("var(--warn)", "terugleverkosten") : ""}${sq("var(--eigen)", "teruglevering (onder de lijn)")}<span><i class="ln" style="--c:var(--fg)"></i>totaal</span>${dash("totaal vorig jaar")}`,
     svg: (w) => periodChart(h, { fmt: (x) => eur(x, 2), bars: [
       { label: "stroom", color: "var(--uit)", get: (b) => b.import_eur }, { label: "gas", color: "var(--gas)", get: (b) => b.gas_eur },
-      { label: "vaste kosten", color: "var(--deel)", get: (b) => b.fixed_eur }, { label: "terugleverkosten", color: "var(--warn)", get: (b) => b.feedin_cost_eur },
+      { label: "vaste kosten", color: "var(--accent)", get: (b) => b.fixed_eur }, { label: "terugleverkosten", color: "var(--warn)", get: (b) => b.feedin_cost_eur },
       { label: "teruglevering", color: "var(--eigen)", neg: true, get: (b) => b.export_eur }],
       mark: { label: "totaal", get: (b) => b.net_eur }, ly: { get: (b) => b.net_eur } }, w),
   }),
@@ -313,16 +312,12 @@ export const HIST_CHARTS = {
     legend: `${sq("var(--gas)", "gas (m³, links)")}${lineLg("graaddagen (rechts)", "var(--accent)")}`,
     svg: (w) => periodChart(h, { fmt: (x) => `${fmt[1].format(x)} m³`, bars: [{ label: "gas", color: "var(--gas)", get: (b) => b.gas_m3 }],
       line: { label: "graaddagen", color: "var(--accent)", get: (b) => b.degree_days, fmt: (x) => fmt[1].format(x) } }, w),
-    after: "Volgt het gas de graaddagen, dan is het verbruik vooral verwarming; een dag zonder graaddagen heeft nog geen KNMI-waarde.",
-  }),
-  hgraad: (h) => (h.bucket === "hour" ? null : {
-    legend: `${sq("var(--accent)", "graaddagen")}${dash("vorig jaar")}`,
-    svg: (w) => periodChart(h, { fmt: (x) => fmt[1].format(x), bars: [{ label: "graaddagen", color: "var(--accent)", get: (b) => b.degree_days }], ly: { get: (b) => b.degree_days } }, w),
   }),
   hgpg: (h) => {
     if (h.bucket === "hour") return null;
     const get = (b) => (b.degree_days >= 5 ? b.gas_dd_m3 / b.degree_days : null);
     return {
+      heading: "Gas per graaddag",
       legend: `${sq("var(--gas)", "m³ per graaddag")}${dash("vorig jaar")}<span>alleen ${h.bucket === "month" ? "maanden" : "dagen"} met minstens 5 graaddagen</span>`,
       svg: (w) => periodChart(h, { fmt: (x) => `${fmt[2].format(x)} m³`, bars: [{ label: "per graaddag", color: "var(--gas)", get }], ly: { get } }, w),
     };
@@ -335,14 +330,14 @@ export function carChart(h) {
   const c = h?.car;
   if (!c || h.bucket === "hour" || !c.buckets) return null;
   return {
-    legend: `${sq("var(--huis)", "thuis")}${sq("var(--deel)", "werk")}${sq("var(--oost)", "onderweg")}<span>kWh, op de dag waarop de laadbeurt begon</span>`,
+    legend: `${sq("var(--huis)", "thuis")}${sq("var(--deel)", "werk")}${sq("var(--accent)", "onderweg")}<span>kWh, op de dag waarop de laadbeurt begon</span>`,
     svg: (w) => periodChart(h, { rows: c.buckets, fmt: (x) => `${fmt[1].format(x)} kWh`, bars: [
       { label: "thuis", color: "var(--huis)", get: (b) => b.home_kwh }, { label: "werk", color: "var(--deel)", get: (b) => b.work_kwh },
-      { label: "onderweg", color: "var(--oost)", get: (b) => b.public_kwh }] }, w),
+      { label: "onderweg", color: "var(--accent)", get: (b) => b.public_kwh }] }, w),
   };
 }
-export const histChartBlock = (h, c) => (c ? `<h4 class="sub">${c.heading || bucketWord(h)}</h4><div class="chart" data-hschart></div><p class="legend">${c.legend}</p>${c.after ? `<p class="legend">${c.after}</p>` : ""}` : "");
-export const drawHistChart = (c) => (c ? () => { const box = $("[data-hschart]"); if (box) box.innerHTML = c.svg(box.clientWidth); } : undefined);
+// A sheet's chart number i, drawn by sheets.js once the sheet is open.
+export const histChartBlock = (c, i) => `${c.heading && i ? `<h4 class="sub">${c.heading}</h4>` : ""}<div class="chart" data-hschart="${i}"></div><p class="legend">${c.legend}</p>`;
 
 // "vorig jaar 312 kWh (+5 %)" under a total
 function vsLastYear(now, ly, fmtFn, pctPoints) {

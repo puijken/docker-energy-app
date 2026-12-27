@@ -12,7 +12,7 @@ card can link to the matching Grafana dashboard.
 ### Thuis
 
 - **Nu:** a flow picture of who feeds whom: sun on top, grid left, house right, battery at the
-  bottom, one line per pair (`app_live.flow_*_w`), coloured by source (green = solar, red = grid or
+  bottom, one line per pair (`app_live.flow_*_w`), coloured by source (yellow = sun, red = grid, purple =
   battery), with idle routes as faint grey dashes. Each circle holds an icon, the live value and,
   where it applies, today's kWh. Gas today sits top left, the outdoor temperature top right (the time of the reading
   is in its detail sheet).
@@ -26,12 +26,13 @@ card can link to the matching Grafana dashboard.
   today.
 - **Today in detail behind a tap:** the sun opens a sheet per solar string (live voltage, current and
   power, today's energy per string against each plane's forecast, minutes at low voltage, a bar per
-  hour), and the house, grid, gas, outdoor, battery and plug circles open today per hour (against
+  hour), and the house, grid, gas (with the outdoor temperature), battery and plug circles open today per hour (against
   yesterday, import and export, gas with the outdoor temperature, the charge curve). Each plug opens
   its own sheet: today per hour against its usual hour (median of 14 days), so far against its usual
   day so far, its share of the house; "Alle stekkers" lists them all. Read only while such a sheet is open.
-- A status pill (stale sources, warnings) and an info sheet behind every number: what it is, how it
-  is calculated, the period (live or today), and the source.
+- A status pill (stale sources, warnings) and a sheet behind every number. There is one sheet per
+  subject, wherever it is opened from, and all have the same shape: the value, one line, a chart, a few
+  facts, and "Hoe berekend" (method, caveats, source and the link to Grafana), closed until tapped.
 - Made for a phone: a sheet closes by pulling it down (or a quick flick) from its top, and a finger on
   a chart shows the value of the bar or hour under it (sliding sideways moves it; on a screen's chart a
   tap still opens its sheet, so there only a slide shows values). A mouse gets the same label by

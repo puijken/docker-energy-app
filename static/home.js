@@ -8,8 +8,8 @@ import { STRINGS } from "./detail.js";
 // ---------- flow picture: who feeds whom (app_live.flow_*_w, derived in SQL from measurements) ----------
 // Laid out like Grafana's Stroomschema: sun on top, grid left, house right, battery at the bottom, gas and
 // the outdoor temperature (plain text) in the top corners. Every pair has its own line; idle routes stay as faint grey
-// dashes so the picture keeps its shape. Green = solar going somewhere; red = drawn from the grid or the
-// battery. Each circle: icon, today's kWh, the live value.
+// dashes so the picture keeps its shape. A line has the colour of where the power comes from: sun, battery
+// or grid. Each circle: icon, today's kWh, the live value.
 const FLOW_R = 46;
 const FLOW_LINES = [
   // name, path (source -> target), label x, y, anchor
@@ -56,32 +56,33 @@ let flowCount = 0;
 export function flowSvg() {
   const id = `f${flowCount++}`; // marker ids per picture: the wall view has its own copy of the SVG
   const marker = (name, color) => `<marker id="${id}-${name}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0.5 10 5 0 9.5z" fill="${color}"/></marker>`;
-  const lines = FLOW_LINES.map(([n, d]) => `<path class="line off" data-line="${n}" d="${d}" stroke="var(--eigen)"/>`).join("");
+  const lines = FLOW_LINES.map(([n, d]) => `<path class="line off" data-line="${n}" d="${d}"/>`).join("");
   const labels = FLOW_LINES.map(([n, , x, y, anchor]) => `<text data-t="${n}-line" class="lbl" x="${x}" y="${y}" font-size="12" fill="var(--muted)" text-anchor="${anchor}" stroke="var(--card)" stroke-width="5" stroke-linejoin="round" paint-order="stroke"></text>`).join("");
   return `
   <svg viewBox="0 0 360 316" data-id="${id}" aria-label="Stroomschema: waar de stroom nu vandaan komt en heen gaat">
-    <defs>${marker("green", "var(--eigen)")}${marker("red", "var(--uit)")}</defs>
+    <defs>${["zon", "bat", "uit"].map((c) => marker(c, `var(--${c})`)).join("")}</defs>
     ${lines}
     ${labels}
     ${flowNode("zon", "zon", "Zon", 180, 54, "var(--zon)", [["zon", 5, 21, "big"], ["zon-k", 21, 10.5], ["zon-v", 32, 9.5]])}
-    ${flowNode("net", "netnu", "Net", 52, 158, "var(--ref)", [["net-s", -13, 10.5], ["net", 8, 20, "big"], ["net-in", 23, 10], ["net-out", 34, 10]])}
+    ${flowNode("net", "net", "Net", 52, 158, "var(--ref)", [["net-s", -13, 10.5], ["net", 8, 20, "big"], ["net-in", 23, 10], ["net-out", 34, 10]])}
     ${flowNode("huis", "huis", "Huis", 308, 158, "var(--huis)", [["huis", 5, 21, "big"], ["huis-k", 21, 10.5], ["huis-v", 32, 9.5]])}
     ${flowNode("bat", "batterij", "Batterij", 180, 262, "var(--bat)", [["bat-k", -10, 10.5], ["bat", 11, 20, "big"], ["bat-state", 27, 10.5]])}
     ${flowCorner("gas", "gas", "Gas vandaag", 30, 30, "var(--gas)")}
-    <g class="node" data-sheet="buiten" tabindex="0" role="button" aria-label="Buitentemperatuur">
+    <g class="node" data-sheet="gas" tabindex="0" role="button" aria-label="Buitentemperatuur">
       <rect x="292" y="10" width="66" height="44" fill="transparent"/><!-- tap area: the value alone is ~20 px tall -->
       <text data-t="buiten" x="352" y="36" class="big" font-size="16" fill="var(--fg)" text-anchor="end">—</text>
     </g>
   </svg>`;
 }
 
-function setLine(svg, name, watts, reverse, color) {
+// source: whose colour the line has ("zon", "bat" or "uit" for the grid)
+function setLine(svg, name, watts, reverse, source) {
   const line = $(`[data-line="${name}"]`, svg);
   const on = isNum(watts) && Math.abs(watts) >= 10;
   line.classList.toggle("off", !on);
   line.classList.toggle("rev", !!reverse);
-  if (color) line.setAttribute("stroke", color);
-  const m = on ? `url(#${svg.dataset.id}-${color === "var(--uit)" ? "red" : "green"})` : "none";
+  line.setAttribute("stroke", `var(--${source})`);
+  const m = on ? `url(#${svg.dataset.id}-${source})` : "none";
   line.setAttribute("marker-end", on && !reverse ? m : "none");
   line.setAttribute("marker-start", on && reverse ? m : "none");
   line.style.strokeWidth = on ? `${2 + Math.min(4, Math.abs(watts) / 700)}px` : "";
@@ -115,19 +116,19 @@ function renderFlow(svg, d, today) {
   t("bat-k", d && isNum(d.battery_temp_c) ? `${soc} · ${fmt[0].format(d.battery_temp_c)} °C` : soc);
   const idle = !d || !isNum(cw) || Math.abs(cw) <= 10;
   t("bat-state", !d || !isNum(cw) ? "" : idle ? "rust" : cw > 0 ? "ontlaadt" : "laadt");
-  $('[data-t="bat-state"]', svg)?.setAttribute("fill", idle ? "var(--muted)" : cw > 0 ? RED : GREEN);
+  $('[data-t="bat-state"]', svg)?.setAttribute("fill", idle ? "var(--muted)" : "var(--bat-text)");
 
   const f = (k) => (has ? d[`flow_${k}_w`] : null);
-  setLine(svg, "sun-bat", f("sun_bat"), false, GREEN);
-  setLine(svg, "sun-house", f("sun_house"), false, GREEN);
-  setLine(svg, "sun-grid", f("sun_grid"), false, GREEN);
-  setLine(svg, "bat-house", f("bat_house"), false, RED);
-  setLine(svg, "grid-house", f("grid_house"), false, RED);
+  setLine(svg, "sun-bat", f("sun_bat"), false, "zon");
+  setLine(svg, "sun-house", f("sun_house"), false, "zon");
+  setLine(svg, "sun-grid", f("sun_grid"), false, "zon");
+  setLine(svg, "bat-house", f("bat_house"), false, "bat");
+  setLine(svg, "grid-house", f("grid_house"), false, "uit");
   // One line between battery and grid: battery -> grid (export from the cells, rare) or the battery
   // charging from the socket (grid -> battery), whichever is larger.
   const bg = f("bat_grid") ?? 0, gb = f("grid_bat") ?? 0;
-  if (gb >= 10 && gb >= bg) setLine(svg, "bat-grid", gb, true, RED);
-  else setLine(svg, "bat-grid", bg, false, RED);
+  if (gb >= 10 && gb >= bg) setLine(svg, "bat-grid", gb, true, "uit");
+  else setLine(svg, "bat-grid", bg, false, "bat");
 
   // Grid: ring and word follow the direction (red = afname, green = teruglevering, grey = about zero);
   // today's import and export inside.
@@ -210,7 +211,7 @@ export function renderLive() {
   });
   const cw = d?.battery_cells_w;
   setV("bat-w", isNum(cw) ? power(Math.abs(cw)) : "—");
-  setV("bat-state", !isNum(cw) ? "" : Math.abs(cw) <= 10 ? "rust" : cw > 0 ? '<span style="color:var(--uit)">ontlaadt</span>' : '<span style="color:var(--eigen)">laadt</span>');
+  setV("bat-state", !isNum(cw) ? "" : Math.abs(cw) <= 10 ? "rust" : cw > 0 ? "ontlaadt" : "laadt");
   setV("bat-temp", d && isNum(d.battery_temp_c) ? unit(fmt[0].format(d.battery_temp_c), "°C") : "—");
   setV("soc", isNum(soc) ? `${fmt[0].format(soc)}%` : "—");
   setV("beschikbaar", kwh(d?.available_kwh));

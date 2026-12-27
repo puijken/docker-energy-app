@@ -79,7 +79,7 @@ state.contracts = null;
 export const dmy = (d) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "—");
 export const dmyTs = (iso) => (iso ? new Date(iso).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric", timeZone: TZ }) : "—");
 export const price = (x, d = 4) => (isNum(x) ? `€ ${fmt[d].format(x)}` : "—");
-export const KIND = { "stroom en gas": "stroom en gas", stroom: "alleen stroom", gas: "alleen gas" };
+const KIND = { "stroom en gas": "stroom en gas", stroom: "alleen stroom", gas: "alleen gas" };
 
 export function contractPrices(c) {
   const parts = [];
@@ -122,7 +122,6 @@ export async function fetchContracts() {
 
 // ---------- Meer screen (/api/meer: app_meer(): base load, plugs, car, background sources) ----------
 state.meer = null;
-export const PLACE = { home: "thuis", work: "op het werk", public: "onderweg" };
 export const watt = (x) => (isNum(x) ? unit(fmt[0].format(x), "W") : "—");
 // whole calendar days between a date (YYYY-MM-DD) and today in the app's time zone (it anchored at
 // 12:00 UTC before, one day too low in the morning)
@@ -345,7 +344,7 @@ const EFF_PATHS = [
   ["socket", "Stopcontact → batterij", "var(--uit)"],
   // battery idle (full or at its reserve): AC output ÷ the strings' V × A (079), not ÷ the PV register,
   // which in standby equals the AC output
-  ["direct", "Zon → huis", "var(--eigen)"],
+  ["direct", "Zon → huis", "var(--huis)"],
 ];
 
 // Charge level over today as an SVG line: 00:00 – 24:00 on x (23 or 25 hours on a clock change
@@ -417,9 +416,9 @@ export function socChart(rows, dayStart, dayEnd, width, opts = {}) {
 
 // Battery power over today (app_battery_soc_today.cells_w, 075): the average of battery_power per 5
 // minutes, Grafana's "Laden en ontladen" query and the column behind "Vermogen cellen". Above the
-// line discharging (red), below charging (green), like the Net chart and the sign of cells_w. Same
-// x axis as socChart, so the two line up when drawn under each other. Each side scales to its own
-// peak (at least 250 W), so a day without discharge keeps a small empty top half.
+// line charging, below discharging (lighter): up is into the battery, the opposite of cells_w's sign,
+// so the level above rises where these bars point up. Same x axis as socChart, so the two line up when
+// drawn under each other. Each side scales to its own peak (at least 250 W).
 export function cellsChart(rows, dayStart, dayEnd, width, opts = {}) {
   // opts.strip: a short strip under socChart in the same card (same margins, so the hours line up)
   const W = Math.max(300, Math.round(width || 600)), H = opts.strip ? Math.round(Math.min(130, Math.max(104, W * 0.2))) : Math.round(Math.min(200, Math.max(150, W * 0.3)));
@@ -427,7 +426,7 @@ export function cellsChart(rows, dayStart, dayEnd, width, opts = {}) {
   const t0 = new Date(dayStart).getTime(), t1 = new Date(dayEnd).getTime();
   const pts = rows.filter((r) => isNum(r.cells_w));
   const nice = (v) => [250, 500, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 5000, 6000, 8000].find((s) => s >= v) ?? Math.ceil(v / 1000) * 1000;
-  const top = nice(Math.max(250, ...pts.map((r) => r.cells_w))), bot = nice(Math.max(250, ...pts.map((r) => -r.cells_w)));
+  const top = nice(Math.max(250, ...pts.map((r) => -r.cells_w))), bot = nice(Math.max(250, ...pts.map((r) => r.cells_w)));
   const x = (t) => L + ((new Date(t).getTime() - t0) / (t1 - t0)) * (W - L - R);
   const y = (v) => T + ((top - v) / (top + bot)) * (H - T - B);
   const f1 = (n) => n.toFixed(1);
@@ -438,13 +437,13 @@ export function cellsChart(rows, dayStart, dayEnd, width, opts = {}) {
   const hours = Math.round((t1 - t0) / 3600000);
   const ticks = [0, 6, 12, 18, hours].map((h) => `<text x="${x(t0 + h * 3600000)}" y="${H - 6}" text-anchor="${h === 0 ? "start" : h === hours ? "end" : "middle"}" class="ax">${String(h === hours ? 24 : h).padStart(2, "0")}:00</text>`).join("");
   // runs split at gaps of more than 15 minutes; each run filled to the zero line, once clipped to the
-  // discharge side and once to the charge side
+  // charge side and once to the discharge side
   const runs = []; let prev = null;
   for (const r of pts) {
     if (!prev || new Date(r.time) - new Date(prev.time) > 15 * 60000) runs.push([]);
     runs[runs.length - 1].push(r); prev = r;
   }
-  const area = (clip) => runs.map((rs) => `M${f1(x(rs[0].time))} ${f1(y(0))}${rs.map((r) => `L${f1(x(r.time))} ${f1(y(clip(r.cells_w)))}`).join("")}L${f1(x(rs[rs.length - 1].time))} ${f1(y(0))}Z`).join("");
+  const area = (clip) => runs.map((rs) => `M${f1(x(rs[0].time))} ${f1(y(0))}${rs.map((r) => `L${f1(x(r.time))} ${f1(y(clip(-r.cells_w)))}`).join("")}L${f1(x(rs[rs.length - 1].time))} ${f1(y(0))}Z`).join("");
   const empty = pts.length ? "" : `<text x="${(L + W - R) / 2}" y="${f1(y(0) - 8)}" text-anchor="middle" class="ax">—: nog geen metingen vandaag</text>`;
   const what = (w) => (Math.abs(w) <= 10 ? "rust" : `${w > 0 ? "ontlaadt" : "laadt"} ${plain(power(Math.abs(w)))}`);
   const hits = pts.map((r, i) => {
@@ -453,8 +452,8 @@ export function cellsChart(rows, dayStart, dayEnd, width, opts = {}) {
   }).join("");
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Laden en ontladen vandaag">
     ${grid}${ticks}
-    <path d="${area((v) => Math.max(v, 0))}" fill="var(--uit)" fill-opacity=".75"/>
-    <path d="${area((v) => Math.min(v, 0))}" fill="var(--eigen)" fill-opacity=".75"/>
+    <path d="${area((v) => Math.max(v, 0))}" fill="var(--bat)"/>
+    <path d="${area((v) => Math.min(v, 0))}" fill="var(--bat-uit)"/>
     ${empty}${hits}
   </svg>`;
 }
@@ -468,12 +467,12 @@ function renderEfficiency(rows) {
   // each path's average over all bands (battery_path_efficiency, 076) next to its name
   const sm = state.battery?.summary;
   const avg = (k) => (isNum(sm?.[`eff_${k}_30d`]) ? ` · ${fmt[0].format(sm[`eff_${k}_30d`] * 100)}%` : "");
-  // what reaches the house of the sun's energy: straight away, or stored first (sheet zonvsbat)
+  // what reaches the house of the sun's energy: straight away, or stored first (sheet rendement)
   const dir = sm?.eff_direct_30d, via = viaBattery(sm);
   const cmpRow = (label, v, c, pre) => `<span class="eff-cmp-r"><span>${label}</span><b>${isNum(v) ? pre + fmt[0].format(v * 100) + "%" : "—"}</b></span>`
     + (isNum(v) ? `<span class="eff-cmp-bar"><span style="--c:${c};width:${Math.max(0, Math.min(100, v * 100)).toFixed(1)}%"></span></span>` : "");
-  const cmp = isNum(dir) || isNum(via) ? `<button type="button" class="eff-cmp" data-sheet="zonvsbat"><span class="eff-cmp-h">Van de zon komt in huis</span>${
-    cmpRow("meteen: zon → huis", dir, "var(--eigen)", "")}${cmpRow("eerst opgeslagen: zon → batterij → huis", via, "var(--bat)", "≈ ")}</button>` : "";
+  const cmp = isNum(dir) || isNum(via) ? `<button type="button" class="eff-cmp" data-sheet="rendement"><span class="eff-cmp-h">Van de zon komt in huis</span>${
+    cmpRow("meteen: zon → huis", dir, "var(--huis)", "")}${cmpRow("eerst opgeslagen: zon → batterij → huis", via, "var(--bat)", "≈ ")}</button>` : "";
   const legend = `<p class="legend">${used.map(([k, label, c]) => `<span><i class="sq" style="--c:${c}"></i>${label}${avg(k)}</span>`).join("")}</p>`;
   const body = bands.map((r) => `<button type="button" class="eff-row" data-sheet="rendement"><span class="eff-l">${esc(r.label)}</span><span class="eff-bars">${
     used.map(([k, label, c]) => isNum(r[k])
@@ -482,19 +481,23 @@ function renderEfficiency(rows) {
   box.innerHTML = cmp + legend + body;
 }
 
+// The last 30 days (b.days: per local day lowest/highest level, charged, discharged), Historie's charts;
+// on the screen and in its sheet.
+export function batteryDaysSvg(b, width) {
+  if (!b?.days?.length) return "";
+  const end = new Date(b.day_start), start = new Date(end.getTime() - 29 * 86400000);
+  const h30 = { bucket: "day", unit: "month", start: start.toISOString(), end: new Date(end.getTime() + 86400000).toISOString() };
+  return socRangeChart(h30, b.days.map((r) => ({ t: r.t, min: r.min, max: r.max })), width, { axis: false, low: true }) + kwhStrip(h30, b.days, width, { low: true });
+}
+
 export function renderBattery() {
   const b = state.battery;
   const s = b?.summary || null;
   const chart = $("[data-soc-chart]");
   if (chart && b?.soc && b.day_start) chart.innerHTML = socChart(b.soc, b.day_start, b.day_end, chart.clientWidth, { axis: false })
     + cellsChart(b.soc, b.day_start, b.day_end, chart.clientWidth, { strip: true });
-  // the last 30 days (b.days: per local day lowest/highest level, charged, discharged), Historie's charts
   const b30 = $("[data-b30-chart]");
-  if (b30 && b?.days?.length) {
-    const end = new Date(b.day_start), start = new Date(end.getTime() - 29 * 86400000);
-    const h30 = { bucket: "day", unit: "month", start: start.toISOString(), end: new Date(end.getTime() + 86400000).toISOString() };
-    b30.innerHTML = socRangeChart(h30, b.days.map((r) => ({ t: r.t, min: r.min, max: r.max })), b30.clientWidth, { axis: false, low: true }) + kwhStrip(h30, b.days, b30.clientWidth, { low: true });
-  }
+  if (b30 && b?.days?.length) b30.innerHTML = batteryDaysSvg(b, b30.clientWidth);
   setV("soc-range", s && isNum(s.min_soc) ? `vandaag ${fmt[0].format(s.min_soc)}–${fmt[0].format(s.max_soc)}%` : "");
   renderEfficiency(b?.efficiency);
   const t = todayData();
