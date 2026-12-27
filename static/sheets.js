@@ -52,6 +52,8 @@ function ask(screen, fetcher) {
 }
 
 const SHEETS = {
+  // the method behind a part of a wide page
+  how(key) { const p = make(key); return p?.how && { t: `${p.t}: hoe berekend`, html: `<div class="how">${howText(p.how, p.link)}</div>` }; },
   // ---------- today ----------
   zon() {
     const d = state.live?.data, t = todayData(), day = state.solar?.data || null, f = state.today?.forecast;
@@ -561,13 +563,18 @@ function foldHtml(id, label, html) {
   const on = openFolds.has(id);
   return `<div class="fold"><button type="button" class="fold-btn" data-fold="${esc(id)}" aria-expanded="${on}">${label}</button><div class="fold-body"${on ? "" : " hidden"}>${html}</div></div>`;
 }
-function howHtml(id, how, link) {
+const howText = (how, link) => {
   const text = how.filter(Boolean).map((p) => (Array.isArray(p) ? `<p><b>${p[0]}</b><br>${p[1]}</p>` : p.startsWith("<") ? p : `<p>${p}</p>`)).join("");
   const href = link && (state.config.links[link] || (/^https?:/.test(link) ? link : ""));
-  return foldHtml(id, "Hoe berekend", text + (href ? `<p><a href="${esc(href)}" target="_blank" rel="noopener">Open in Grafana ›</a></p>` : ""));
-}
+  return text + (href ? `<p><a href="${esc(href)}" target="_blank" rel="noopener">Open in Grafana ›</a></p>` : "");
+};
+// "Hoe berekend": folded in a pop-up and on a phone's page; on a wide page a pop-up of its own ("how:<key>"),
+// because unfolding it there stretches the card and everything beside it.
+const howHtml = (id, how, link) => (wide.matches && id.startsWith("page:")
+  ? `<div class="fold"><button type="button" class="fold-btn pop" data-sheet="how:${esc(id.slice(5, -4))}">Hoe berekend${CHEV}</button></div>`
+  : foldHtml(id, "Hoe berekend", howText(how, link)));
 document.addEventListener("click", (e) => {
-  const b = e.target.closest?.(".fold-btn");
+  const b = e.target.closest?.(".fold-btn[data-fold]");
   if (!b) return;
   const id = b.dataset.fold, on = !openFolds.has(id);
   if (on) openFolds.add(id); else openFolds.delete(id);
@@ -627,7 +634,7 @@ function openSheet(key) {
   const p = make(key), body = $("#sheet-body");
   if (!p) return;
   $("#sheet-title").innerHTML = p.t;
-  body.innerHTML = partHtml(p, "sheet");
+  body.innerHTML = p.html ?? partHtml(p, "sheet");
   // a new sheet (also one opened from inside another) starts at its top without a label; a redraw of
   // the same one keeps both
   if (fresh) { hideTip(); dlg.scrollTop = 0; }

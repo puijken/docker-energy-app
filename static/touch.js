@@ -14,7 +14,8 @@ import { $, $$ } from "./util.js";
 // its chart and slot by position and follows.
 const SVGNS = "http://www.w3.org/2000/svg";
 const tipBox = Object.assign(document.createElement("div"), { className: "tip", hidden: true });
-const tipGuides = [0, 1].map(() => { const l = document.createElementNS(SVGNS, "line"); l.setAttribute("class", "tip-guide"); return l; });
+const tipGuides = [0, 1, 2, 3].map( // one per picture in a chart
+  () => { const l = document.createElementNS(SVGNS, "line"); l.setAttribute("class", "tip-guide"); return l; });
 function guide(line, svg, n) {
   const bb = n.getBBox(), cx = (bb.x + bb.width / 2).toFixed(1);
   if (line.parentNode !== svg) svg.insertBefore(line, svg.firstChild); // behind the bars
@@ -34,7 +35,7 @@ function tipItems(svg) {
 // A chart by its place: which one of the sheet or of the screen in view (both are redrawn on new data).
 const place = (svg) => { const box = svg.closest(".chart"), root = box.closest("#sheet") ? "#sheet-body" : "main:not([hidden])"; return { root, n: $$(`${root} .chart`).indexOf(box) }; };
 const samePlace = (a, b) => a.root === b.root && a.n === b.n;
-// a chart may be two pictures under each other (level and power): sub says which one
+// a chart may be several pictures under each other (level and power; Historie's comparison): sub says which one
 function tipChart(at) { const box = $$(`${at.root} .chart`)[at.n]; return box ? $$("svg", box)[at.sub || 0] : null; }
 // The slot under or nearest to x (horizontal distance first, vertical second: bar-only titles have gaps).
 function slotAt(svg, x, y) {
@@ -52,18 +53,27 @@ function showTip() {
   const svg = tipChart(tipAt), n = svg && tipItems(svg)[tipAt.slotN];
   if (!n) { hideTip(); return; }
   const vb = svg.viewBox.baseVal, cx = guide(tipGuides[0], svg, n);
-  // level above, charged and discharged under it: the label reads both at the same moment
-  const parts = $$("svg", svg.closest(".chart")), other = parts.length === 2 ? parts[parts[0] === svg ? 1 : 0] : null;
-  const r = n.getBoundingClientRect(), m = other ? tipItems(other)[slotAt(other, r.left + r.width / 2, 0)] : null;
-  if (m) guide(tipGuides[1], other, m); else tipGuides[1].remove();
+  // several pictures (level, and power under it): the label reads all of them at the same moment
+  const parts = $$("svg", svg.closest(".chart")), r = n.getBoundingClientRect(), mid = r.left + r.width / 2;
+  const slots = parts.map((p) => (p === svg ? n : tipItems(p)[slotAt(p, mid, 0)])).filter(Boolean);
+  const others = slots.filter((m) => m !== n);
+  tipGuides.slice(1).forEach((l, i) => { if (others[i]) guide(l, others[i].ownerSVGElement, others[i]); else l.remove(); });
   const dlg = $("#sheet"), inSheet = dlg.contains(svg), home = inSheet ? dlg : document.body; // the open sheet is in the top layer
   if (tipBox.parentNode !== home) home.append(tipBox);
-  const both = m ? (parts[0] === svg ? [n, m] : [m, n]).map((x) => x.getAttribute("data-tip")) : null;
-  const text = both ? `${both[0].replace(/ \(grenzen.*\)$/, "")} · ${both[1].replace(/^.*?(: | · )/, "")}` : n.getAttribute("data-tip");
+  const texts = slots.map((x) => x.getAttribute("data-tip"));
+  const line = texts.length > 1 ? [texts[0].replace(/ \(grenzen.*\)$/, ""), ...texts.slice(1).map((t) => t.replace(/^.*?(: | · )/, ""))].join(" · ") : texts[0];
+  // many values (.chart.lines): a line each, next to the slot instead of over the chart
+  const lines = svg.closest(".chart").classList.contains("lines"), text = lines ? line.replace(": ", "\n").replaceAll(" · ", "\n") : line;
   if (tipBox.textContent !== text) tipBox.textContent = text;
   tipBox.hidden = false;
   const sr = svg.getBoundingClientRect(), w = tipBox.offsetWidth, h = tipBox.offsetHeight;
   const px = sr.left + (cx / vb.width) * sr.width;
+  if (lines) {
+    const gap = 14, right = px + gap + w <= innerWidth - 8;
+    tipBox.style.left = `${Math.round(right ? px + gap : Math.max(8, px - gap - w))}px`;
+    tipBox.style.top = `${Math.round(Math.max(6, Math.min(sr.top + 4, innerHeight - h - 8)))}px`;
+    return;
+  }
   const ceiling = inSheet ? dlg.getBoundingClientRect().top + 6 : 6;
   tipBox.style.left = `${Math.round(Math.min(Math.max(px - w / 2, 8), innerWidth - w - 8))}px`;
   tipBox.style.top = `${Math.round(sr.top - h - 6 >= ceiling ? sr.top - h - 6 : sr.top + 4)}px`;

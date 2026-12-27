@@ -55,12 +55,18 @@ and 05:00, per night and per month; nights with the car charging are left out), 
 **Status** (every source with when it last reported, and the warnings), **Uitleg** (a glossary), the wall view
 and Grafana. The dot at the top right of every screen is the status at a glance; tap it for the page.
 
+### Comparing in Historie
+
+"Vergelijk" turns the rows into tick boxes: everything ticked is drawn on one time axis, with a strip per unit (kWh, %, m³, €),
+never two scales in one chart. Two or more rows in a strip are lines, one is bars. Costs and battery have no figures per hour.
+
 ### On a tablet or a computer
 
 From 700 px the screens fill the width and show in place what a phone keeps behind a tap. Thuis: today's battery,
 sun, house use and plugs next to the flow picture. Batterij: today and 30 days side by side, efficiency and health
 under them. Historie: the details of the chosen row under its chart. Geld: this year, this month, the 2027 rules, savings and contracts.
-Meer: the plugs, records, base load and status themselves. Stekkers: a chart per plug. It is the same page: in `index.html`,
+Meer: the plugs, records, base load and status themselves. Stekkers: a chart per plug. "Hoe berekend" opens there as a
+pop-up instead of unfolding in the card. It is the same page: in `index.html`,
 `.n` marks what only a phone shows and `.w` what only a wider screen does.
 
 ### Wall view

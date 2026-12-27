@@ -10,7 +10,8 @@ import { hideTip } from "./touch.js";
 // ---------- Historie screen (/api/history: app_history(unit, date), rules in SQL) ----------
 export const MONTHS = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
 const DAYS = ["ma", "di", "wo", "do", "vr", "za", "zo"];
-state.hist = { measure: "sun", unit: "month", anchor: null, onToday: true, data: null, loading: false }; // onToday: the anchor follows the date (past midnight too)
+// picks: the rows chosen in Vergelijk, or null when one row is shown
+state.hist = { picks: null, measure: "sun", unit: "month", anchor: null, onToday: true, data: null, loading: false }; // onToday: the anchor follows the date (past midnight too)
 
 // Calendar date of an instant in the app's time zone, as [y, m (1-12), d].
 const isoDate = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d)); return t.toISOString().slice(0, 10); };
@@ -264,6 +265,11 @@ function cumulChart(h, get, color, f, width) {
 // per-hour line), or null when the unit has none.
 const kwhF = (h) => (x) => `${fmt[h.bucket === "hour" ? 2 : 1].format(x)} kWh`;
 const pctF = (x) => `${fmt[0].format(x * 100)} %`;
+const selfOf = (b) => (b.consumption_kwh > 0 && isNum(b.import_kwh) ? clamp01((isNum(b.self_used_kwh) ? b.self_used_kwh : b.consumption_kwh - b.import_kwh) / b.consumption_kwh) : null);
+const benutOf = (h) => { // not for the edges of the day: a few Wh say nothing
+  const gmax = Math.max(0, ...(h.buckets || []).map((b) => b.generated_kwh).filter(isNum));
+  return (b) => (b.generated_kwh > 0.03 * gmax && b.generated_kwh > 0 && isNum(b.export_kwh) ? clamp01((b.generated_kwh - b.export_kwh) / b.generated_kwh) : null);
+};
 export const HIST_CHARTS = {
   cumul: (key, color, label) => (h) => ({
     legend: `${lineLg("deze periode", color)}${dash("vorig jaar")}<span>${label}, opgeteld</span>`,
@@ -272,18 +278,15 @@ export const HIST_CHARTS = {
   hzelfv: (h) => ({
     legend: `${sq("var(--deel)", "deel van het verbruik uit eigen zon")}`,
     svg: (w) => {
-      const get = (b) => (b.consumption_kwh > 0 && isNum(b.import_kwh) ? clamp01((isNum(b.self_used_kwh) ? b.self_used_kwh : b.consumption_kwh - b.import_kwh) / b.consumption_kwh) : null);
-      return periodChart(h, { pct: true, fmt: pctF, bars: [{ label: "zelfvoorzienend", color: "var(--deel)", get }] }, w);
+      return periodChart(h, { pct: true, fmt: pctF, bars: [{ label: "zelfvoorzienend", color: "var(--deel)", get: selfOf }] }, w);
     },
     note: "(verbruik − afgenomen) ÷ verbruik; het verbruik komt uit het gemiddelde vermogen, afgenomen uit de teller, dus bij weinig verbruik is een uur een paar procent onzeker",
   }),
   hbenut: (h) => {
-    const gmax = Math.max(0, ...(h.buckets || []).map((b) => b.generated_kwh).filter(isNum));
     return {
       legend: `${sq("var(--deel)", "deel van de zon")}`,
       svg: (w) => {
-        const get = (b) => (b.generated_kwh > 0.03 * gmax && b.generated_kwh > 0 && isNum(b.export_kwh) ? clamp01((b.generated_kwh - b.export_kwh) / b.generated_kwh) : null);
-        return periodChart(h, { pct: true, fmt: pctF, bars: [{ label: "zelf benut", color: "var(--deel)", get }] }, w);
+        return periodChart(h, { pct: true, fmt: pctF, bars: [{ label: "zelf benut", color: "var(--deel)", get: benutOf(h) }] }, w);
       },
       note: "(opgewekt − teruggeleverd) ÷ opgewekt; opgewekt uit het gemiddelde vermogen, teruggeleverd uit de teller",
     };
@@ -340,24 +343,29 @@ export const histChartBlock = (c, i) => `${c.heading ? `<h3 class="sub">${c.head
 // ---------- the screen ----------
 // Everything the chart can show, in the order of the rows. total and get read a totals object; f formats
 // it; sheet is its pop-up; chart(h, width) its picture, legend the line under it.
+// In Vergelijk: rows and get(h) its values per slot (default: buckets[key]), cc its colour there when its own
+// is another row's too, ring open dots (colours that a colour-blind eye mixes up), daily: no figures per hour.
 const amount = (x, u) => (!isNum(x) ? "—" : `${fmt[Math.abs(x) >= 100 ? 0 : 1].format(x)} ${u}`);
 const perBucket = (key, color) => ({
   svg: (h, w) => histChart(h, key, color, w, key === "gas_m3" || h.bucket === "hour" ? 2 : 1),
   legend: (h) => `${sq(color, "deze periode")}${h.ly_buckets.some((b) => isNum(b[key])) ? dash("vorig jaar") : ""}`, // a day has it for sun and use only
 });
 const fromSheet = (key) => ({ svg: (h, w) => HIST_CHARTS[key](h).svg(w), legend: (h) => HIST_CHARTS[key](h).legend });
+const carNo = (b) => ![b.home_kwh, b.work_kwh, b.public_kwh].some(isNum);
 const MEASURES = [
   { id: "sun", name: "Opgewekt", c: "--zon", key: "generated_kwh", u: "kWh", sheet: "hopgewekt", ...perBucket("generated_kwh", "var(--zon)") },
-  { id: "ben", name: "Zelf benut", c: "--deel", key: "self_consumption", u: "%", sheet: "hbenut", ...fromSheet("hbenut") },
+  { id: "ben", name: "Zelf benut", c: "--deel", key: "self_consumption", u: "%", sheet: "hbenut", get: benutOf, ...fromSheet("hbenut") },
   { id: "use", name: "Verbruik", c: "--huis", key: "consumption_kwh", u: "kWh", sheet: "hverbruik", ...perBucket("consumption_kwh", "var(--huis)") },
   { id: "imp", name: "Afgenomen", c: "--uit", key: "import_kwh", u: "kWh", sheet: "hnet", ...fromSheet("hnet") },
-  { id: "self", name: "Zelfvoorzienend", c: "--deel", key: "self_sufficiency", u: "%", sheet: "hzelfv", ...fromSheet("hzelfv") },
+  { id: "self", name: "Zelfvoorzienend", c: "--deel", key: "self_sufficiency", u: "%", sheet: "hzelfv", get: () => selfOf, cc: "#3a5bd9", ...fromSheet("hzelfv") },
   { id: "gas", name: "Gas", c: "--gas", key: "gas_m3", u: "m³", sheet: "hgas", ...perBucket("gas_m3", "var(--gas)") },
-  { id: "cost", name: "Kosten", c: "--accent", key: "net_eur", u: "€", sheet: "hrekening", ...perBucket("net_eur", "var(--accent)") },
-  { id: "bat", name: "Batterij geladen", more: "de batterij", c: "--bat", u: "kWh", sheet: "hbatterij", noLy: "nog geen vorig jaar",
+  { id: "cost", name: "Kosten", c: "--accent", key: "net_eur", u: "€", sheet: "hrekening", daily: true, ...perBucket("net_eur", "var(--accent)") },
+  { id: "bat", name: "Batterij geladen", more: "de batterij", c: "--bat", u: "kWh", sheet: "hbatterij", noLy: "nog geen vorig jaar", rows: (h) => h.soc?.kwh || [], get: () => (b) => b.charged, daily: true, // per hour only its power is known, which adds up to more than its counter
+   
     total: (h) => h.battery?.charged_kwh, svg: (h, w) => histSocSvg(h, w),
     legend: (h) => (h.soc?.ranges?.length || h.soc?.points?.length ? `${sq("var(--bat)", "laden")}${sq("var(--bat-uit)", "ontladen")}<span>${h.unit === "day" ? "kW" : "kWh"}</span>` : "") },
-  { id: "car", name: "Auto geladen", more: "de auto", c: "--huis", u: "kWh", sheet: "hauto", hidden: (h) => h.unit === "day",
+  { id: "car", name: "Auto geladen", more: "de auto", c: "--huis", u: "kWh", sheet: "hauto", hidden: (h) => h.unit === "day", cc: "var(--eigen)", ring: true,
+    rows: (h) => h.car?.buckets || [], get: () => (b) => (carNo(b) ? null : (b.home_kwh ?? 0) + (b.work_kwh ?? 0) + (b.public_kwh ?? 0)),
     total: (h) => (!h.car || carNoData(h.car) ? null : (h.car.places || []).reduce((a, p) => a + (p.kwh ?? 0), 0)),
     ly: (h) => (carLy(h.car) && carHome(h.car) === "ok" ? (h.car.ly_places || []).reduce((a, p) => a + (p.kwh ?? 0), 0) : null),
     svg: (h, w) => carChart(h)?.svg(w) ?? '<p class="empty">Geen gegevens in deze periode.</p>', legend: (h) => carChart(h)?.legend ?? "" },
@@ -382,6 +390,41 @@ function compareLine(m, h, a, b) {
   return parts.join(" · ");
 }
 
+// ---------- Vergelijk: the chosen rows under each other, one strip per unit on the same time axis ----------
+const UNITS = ["kWh", "%", "m³", "€"];
+const colorOf = (m) => (state.hist.picks && m.cc) || `var(${m.c})`;
+function compareHtml(h, chosen, width) {
+  const n = slotCount(h), noHour = (m) => m.daily && h.bucket === "hour";
+  const vals = new Map(chosen.map((m) => [m, noHour(m) ? [] : histSlots(h, m.rows ? m.rows(h) : h.buckets, h.start, m.get ? m.get(h) : (b) => b[m.key])]));
+  const any = Array.from({ length: n }, (_, i) => chosen.some((m) => isNum(vals.get(m)[i]))); // the same slots in every strip, so the label reads them all
+  const strips = UNITS.map((u) => [u, chosen.filter((m) => m.u === u && !noHour(m))]).filter(([, l]) => l.length), without = chosen.filter(noHour);
+  const W = Math.max(300, Math.round(width || 600)), H = ([280, 200, 160, 135][strips.length - 1] ?? 0) - (W < 420 ? 30 : 0);
+  return strips.map(([u, list], k) => {
+    const legend = `<p class="legend">${list.map((m) => (list.length === 1 ? sq(colorOf(m), m.name) : m.ring ? `<span><i class="ring" style="--c:${colorOf(m)}"></i>${m.name}</span>` : lineLg(m.name, colorOf(m)))).join("")}<span>${u} per ${{ hour: "uur", day: "dag", month: "maand" }[h.bucket]}</span></p>`;
+    if (!list.some((m) => vals.get(m).some(isNum))) return `${legend}<p class="empty">Geen gegevens in deze periode.</p>`;
+    return legend + compareStrip(h, u, list.map((m) => ({ m, v: vals.get(m) })), any, W, H, k === strips.length - 1);
+  }).join("") + without.map((m) => `<p class="empty">${m.name}: alleen per dag, niet per uur.</p>`).join("");
+}
+// One row in a strip: bars, as on its own. More: a line each (dots, so a lone day shows too).
+function compareStrip(h, u, list, any, W, H, axis) {
+  const n = any.length, L = 44, R = 6, T = 8, B = axis ? 24 : 8, f1 = (x) => x.toFixed(1), all = list.flatMap((s) => s.v).filter(isNum);
+  const ax = u === "%" ? { step: 0.5, dg: 0, top: 1, floor: 0 } : niceAxis(Math.min(0, ...all), Math.max(0.1, ...all));
+  const y = (v) => T + ((ax.top - v) / (ax.top - ax.floor)) * (H - T - B), slotW = (W - L - R) / n, cx = (i) => L + slotW * (i + 0.5);
+  const text = (x) => (!isNum(x) ? "—" : u === "%" ? pctF(x) : u === "€" ? eur(x, 2) : `${fmt[h.bucket === "hour" ? 2 : 1].format(x)} ${u}`);
+  let grid = "";
+  for (let v = ax.floor; v <= ax.top + 1e-9; v += ax.step) grid += `<line x1="${L}" x2="${W - R}" y1="${f1(y(v))}" y2="${f1(y(v))}" class="g"/><text x="${L - 6}" y="${f1(y(v) + 4)}" text-anchor="end" class="ax">${u === "%" ? `${fmt[0].format(v * 100)}%` : fmt[ax.dg].format(v)}</text>`;
+  const bw = Math.max(2, Math.min(24, slotW * 0.62)), r = slotW < 14 ? 2 : 3;
+  const marks = list.map(({ m, v }) => {
+    const c = colorOf(m);
+    if (list.length === 1) return v.map((x, i) => (isNum(x) && x !== 0 ? `<rect x="${f1(cx(i) - bw / 2)}" y="${f1(Math.min(y(x), y(0)))}" width="${f1(bw)}" height="${f1(Math.max(1, Math.abs(y(0) - y(x))))}" rx="${f1(Math.min(4, bw / 3))}" fill="${c}"/>` : "")).join("");
+    let d = "";
+    v.forEach((x, i) => { if (isNum(x)) d += `${isNum(v[i - 1]) ? "L" : "M"}${f1(cx(i))} ${f1(y(x))}`; });
+    return `<path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round"/>${v.map((x, i) => (isNum(x) ? `<circle cx="${f1(cx(i))}" cy="${f1(y(x))}" r="${m.ring ? r + 1 : r}" ${m.ring ? `fill="var(--card)" stroke="${c}" stroke-width="2"` : `fill="${c}"`}/>` : "")).join("")}`;
+  }).join("");
+  const hits = any.map((on, i) => (on ? `<rect x="${f1(cx(i) - slotW / 2)}" y="${T}" width="${f1(slotW)}" height="${H - T - B}" fill="transparent"><title>${slotLabel(h, i)}: ${list.map(({ m, v }) => `${m.name} ${text(v[i])}`).join(" · ")}</title></rect>` : "")).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${list.map(({ m }) => m.name).join(", ")}">${grid}${marks}${hits}${axis ? slotTicks(h, n, cx, W, H) : ""}</svg>`;
+}
+
 export function renderHistory() {
   const h = state.hist.data;
   $$("[data-hunit]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.hunit === state.hist.unit));
@@ -392,17 +435,23 @@ export function renderHistory() {
   const shown = MEASURES.filter((m) => !m.hidden?.(h));
   const cur = shown.find((m) => m.id === state.hist.measure) || shown[0]; // a day has no car: show the sun, keep the choice
   const a = totalOf(cur, h), b = lastYearOf(cur, h);
-  setV("h-name", cur.name);
+  const picks = state.hist.picks, chosen = picks && shown.filter((m) => picks.has(m.id));
+  if (chosen && !chosen.length) chosen.push(cur); // only the car was chosen, and this is a day
+  $("#hist-cmp").textContent = picks ? "Klaar" : "Vergelijk";
+  for (const el of [$("#hist-card"), $("[data-hrows]")]) el.classList.toggle("multi", !!picks);
+  $("#hist-more").hidden = $("#hist-about").hidden = !!picks;
+  setV("h-name", picks ? "Vergelijken" : cur.name);
   setV("h-val", show(cur, a).replace(/^([\d.,]+) (.+)$/, "$1<small>$2</small>"));
-  setV("h-cmp", compareLine(cur, h, a, b));
+  setV("h-cmp", !picks ? compareLine(cur, h, a, b) : chosen.length < 2 ? "Kies in de lijst wat je erbij wilt zien." : "");
   setV("h-more", `Meer over ${cur.more || cur.name.toLowerCase()}`);
   $("#hist-more").dataset.sheet = $("#hist-part").dataset.part = cur.sheet; // a phone opens the details, a wide screen has them under the chart
   const box = $("[data-hchart]"), hourCost = cur.id === "cost" && h.bucket === "hour";
-  box.innerHTML = hourCost ? '<p class="empty">Kosten zijn er per dag, niet per uur.</p>' : atLeast(wide.matches ? 250 : 0, () => cur.svg(h, box.clientWidth));
-  setV("h-legend", hourCost ? "" : cur.legend(h));
+  box.classList.toggle("lines", !!picks); // its label: a line per value, beside the finger (touch.js)
+  box.innerHTML = picks ? compareHtml(h, chosen, box.clientWidth) : hourCost ? '<p class="empty">Kosten zijn er per dag, niet per uur.</p>' : atLeast(wide.matches ? 250 : 0, () => cur.svg(h, box.clientWidth));
+  setV("h-legend", picks || hourCost ? "" : cur.legend(h));
   // a day that isn't over has only last year's whole day to compare with: the line under the big value says so, a bare % can't
   const partDay = h.running && h.unit === "day";
-  const rows = $("[data-hrows]"), html = shown.map((m) => `<button type="button" class="row" data-hm="${m.id}" aria-pressed="${m === cur}" style="--c:var(${m.c})"><i class="dot"></i><span class="l">${m.name}</span><b>${show(m, totalOf(m, h))}</b>${partDay ? "" : `<span class="d">${change(m, totalOf(m, h), lastYearOf(m, h))}</span>`}</button>`).join("");
+  const rows = $("[data-hrows]"), html = shown.map((m) => `<button type="button" class="row" data-hm="${m.id}" aria-pressed="${chosen ? chosen.includes(m) : m === cur}" style="--c:${colorOf(m)}"><i class="dot"></i><span class="l">${m.name}</span><b>${show(m, totalOf(m, h))}</b>${partDay ? "" : `<span class="d">${change(m, totalOf(m, h), lastYearOf(m, h))}</span>`}</button>`).join("");
   if (rows.shownHtml !== html) {
     const focus = rows.contains(document.activeElement) ? document.activeElement.dataset.hm : null;
     rows.innerHTML = html; rows.shownHtml = html;
@@ -460,6 +509,22 @@ document.addEventListener("click", (e) => {
   const u = e.target.closest("[data-hunit]");
   if (u) { state.hist.unit = u.dataset.hunit; state.hist.anchor = todayIso(); state.hist.onToday = true; fetchHistory(); return; }
   const m = e.target.closest("[data-hm]");
+  if (m && state.hist.picks) {
+    const p = state.hist.picks, id = m.dataset.hm, y = m.getBoundingClientRect().top;
+    if (!p.delete(id)) p.add(id);
+    if (!p.size) p.add(id); // one stays
+    hideTip(); renderHistory();
+    // on a phone the rows are under the chart, which grows or shrinks: keep this one under the finger
+    scrollBy(0, $(`[data-hm="${id}"]`).getBoundingClientRect().top - y);
+    return;
+  }
+  if (e.target.closest("#hist-cmp") && state.hist.data) {
+    const p = state.hist.picks;
+    if (p && !p.has(state.hist.measure)) state.hist.measure = MEASURES.find((x) => p.has(x.id)).id;
+    state.hist.picks = p ? null : new Set([state.hist.measure]);
+    hideTip(); renderHistory(); refreshSheet();
+    return;
+  }
   if (m) {
     state.hist.measure = m.dataset.hm; hideTip(); renderHistory(); refreshSheet();
     // on a phone the rows can be below the chart they change: bring it back into view

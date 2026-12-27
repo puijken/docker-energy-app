@@ -56,6 +56,27 @@ let sheets = 0, screens = 0, wideScreens = 0;
     if (r.on !== 'true') errors.push(`[${where}] not chosen after a click`);
     if (r.bad) errors.push(`[${where}] the screen shows "${r.bad}"`);
   };
+  // Vergelijk: all rows on, a strip per unit whose slots line up; all but one off again, and back to one row.
+  const compare = async (name, rows) => {
+    where = `${name} vergelijk`;
+    await page.evaluate(() => document.getElementById('hist-cmp').click());
+    const on = () => page.evaluate(() => [...document.querySelectorAll('[data-hm][aria-pressed="true"]')].map((b) => b.dataset.hm));
+    const toggle = async (list) => { for (const m of list) { await page.evaluate((m) => document.querySelector(`[data-hm="${m}"]`).click(), m); await sleep(60); } };
+    const first = await on();
+    if (first.length !== 1) errors.push(`[${where}] starts with ${first.length} rows`);
+    await toggle(rows.filter((m) => m !== first[0]));
+    const r = await page.evaluate(() => {
+      const svgs = [...document.querySelectorAll('[data-hchart] svg')];
+      return { slots: svgs.map((s) => s.querySelectorAll('title, [data-tip]').length), bad: document.getElementById('hist-card').textContent.match(/undefined|NaN|\[object/)?.[0] };
+    });
+    if ((await on()).length !== rows.length) errors.push(`[${where}] ${(await on()).length} of ${rows.length} rows chosen`);
+    if (r.slots.length < 3 || !r.slots[0] || new Set(r.slots).size !== 1) errors.push(`[${where}] slots per strip: ${r.slots}`);
+    if (r.bad) errors.push(`[${where}] the chart shows "${r.bad}"`);
+    await toggle(rows);
+    if ((await on()).length !== 1) errors.push(`[${where}] one row must stay chosen`);
+    await page.evaluate(() => document.getElementById('hist-cmp').click());
+    if (await page.evaluate(() => document.getElementById('hist-card').classList.contains('multi'))) errors.push(`[${where}] did not close`);
+  };
   // Back returns to the screen you came from; a page opened directly goes to the tab it belongs to.
   const at = () => page.evaluate(() => ({ screen: document.querySelector('main:not([hidden])').id.slice(4), tab: document.querySelector('.tab.on')?.dataset.screen, back: !document.getElementById('back').hidden }));
   const step = async (what, sel, screen, tab, back) => {
@@ -102,6 +123,7 @@ let sheets = 0, screens = 0, wideScreens = 0;
           await press(`[data-hm="${m}"]`);
           await openAll('#hist-more');
         }
+        await compare(`historie ${u}`, rows);
       }
       continue;
     }
@@ -140,6 +162,9 @@ let sheets = 0, screens = 0, wideScreens = 0;
       if (r.bad) errors.push(`[${where}] the screen shows "${r.bad}"`);
       if (r.empty.length) errors.push(`[${where}] empty: ${r.empty}`);
       if (r.phone) errors.push(`[${where}] ${r.phone} parts meant for a phone`);
+      // the method opens as a pop-up here, so the cards keep their size
+      if (await page.evaluate(() => [...document.querySelectorAll('main:not([hidden]) .fold-btn[data-fold$="/how"]')].some((e) => e.getClientRects().length))) errors.push(`[${where}] "Hoe berekend" unfolds in the page`);
+      await openAll('main:not([hidden]) [data-sheet^="how:"]');
       if (['thuis', 'stekkers'].includes(s)) await openAll('main:not([hidden]) .head[data-sheet]');
     }
   }
