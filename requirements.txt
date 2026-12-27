@@ -1,4 +1,4 @@
-starlette~=1.10
+starlette~=1.11
 uvicorn~=0.58
 psycopg[binary]~=3.3
 psycopg-pool~=3.3
