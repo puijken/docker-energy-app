@@ -30,345 +30,139 @@
 <body>
 <div class="shell" id="shell">
   <header class="top">
+    <button type="button" class="back" id="back" aria-label="Terug" hidden><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg></button>
     <h1 id="page-title">Thuis</h1>
     <nav class="tabs-wide" aria-label="Schermen" data-tabs></nav>
-    <button type="button" class="pill" id="status-pill" data-sheet="status"><i></i><span>Laden…</span></button>
+    <a class="pill" id="status-pill" href="#status"><i></i><span>Laden…</span></a>
   </header>
 
   <div class="banner" id="banner" hidden></div>
 
-  <main class="thuis cols" id="scr-thuis">
-    <div class="main-col">
-      <section class="card flow" aria-labelledby="h-nu">
-        <h2 id="h-nu">Nu <em id="live-label">—</em></h2>
-        <div class="flow-box" data-flow></div>
-        <p class="note hint" data-hint hidden></p>
-        <a class="more" data-link="day" hidden>Verloop vandaag in Grafana ›</a>
-      </section>
+  <!-- Thuis: the bubbles (what happens now, large; today's totals, small) and four tiles. -->
+  <main class="cols" id="scr-thuis">
+    <section class="card flow" aria-label="Nu">
+      <p class="stale" id="live-label" hidden></p>
+      <div class="flow-box" data-flow></div>
+      <p class="hint" data-hint hidden></p>
+    </section>
+    <section class="today" aria-labelledby="h-vandaag">
+      <h2 id="h-vandaag">Vandaag</h2>
+      <div class="tiles">
+        <button type="button" data-sheet="benut" class="tile"><span class="l"><i class="dot" style="--c:var(--deel)"></i>Zelf benut</span><b data-v="benut">—</b></button>
+        <button type="button" data-sheet="kosten:dag" class="tile"><span class="l"><i class="dot" style="--c:var(--accent)"></i>Kosten</span><b data-v="rekening">—</b></button>
+        <button type="button" data-sheet="verwacht" class="tile"><span class="l"><i class="dot" style="--c:var(--zon)"></i>Zon morgen</span><b data-v="fc-morgen">—</b></button>
+        <a href="#stekkers" class="tile"><span class="l"><i class="dot" style="--c:var(--huis)"></i>Stekkers nu</span><b data-v="plugs-sum">—</b></a>
+      </div>
+      <p class="note" data-note="today" hidden>“—”: nog geen meterstanden van vandaag.</p>
+    </section>
+  </main>
 
-      <section class="card" aria-labelledby="h-plugs">
-        <h2 id="h-plugs">Stekkers <em id="plugs-sum">live</em></h2>
-        <div class="plugs" id="plugs"></div>
-        <a class="more" data-link="plugs" hidden>Stekkers in Grafana ›</a>
+  <!-- Batterij: how full and how warm now, one chart (today or 30 days), then two pages. -->
+  <main class="cols" id="scr-batterij" hidden>
+    <div class="col">
+      <section class="card">
+        <div class="duo"><p class="big" data-v="soc">—</p><p class="big" data-v="bat-temp">—</p></div>
+        <div class="level"><i data-bar></i><i class="lim" data-lim></i></div>
+        <p data-v="bat-line"></p>
+      </section>
+      <section class="card">
+        <div class="seg" role="group" aria-label="Periode"><button type="button" data-bseg="batterij">Vandaag</button><button type="button" data-bseg="b30">30 dagen</button></div>
+        <div data-part="batterij" data-nohead id="bat-part"></div>
       </section>
     </div>
-
-    <div class="side">
-      <section class="card" aria-labelledby="h-vandaag">
-        <h2 id="h-vandaag">Vandaag <em>00:00 – nu</em></h2>
-        <div class="kpis">
-          <button type="button" class="kpi" data-sheet="zon"><span class="l"><i class="sw" style="--c:var(--zon)"></i>Opgewekt · <i class="sw" style="--c:var(--deel)"></i>benut</span><span class="val" data-v="opgewekt">—</span></button>
-          <button type="button" class="kpi" data-sheet="huis"><span class="l"><i class="sw" style="--c:var(--huis)"></i>Verbruik</span><span class="val" data-v="verbruik">—</span></button>
-          <button type="button" class="kpi" data-sheet="net"><span class="l"><i class="sw" style="--c:var(--deel)"></i>Zelfvoorzienend</span><span class="val" data-v="zelfvoorzienend">—</span></button>
-          <button type="button" class="kpi" data-sheet="net"><span class="l"><i class="sw" style="--c:var(--uit)"></i>Afgenomen · <i class="sw" style="--c:var(--terug)"></i>terug</span><span class="val" data-v="net">—</span></button>
-        </div>
-        <p class="note" data-note="today" hidden>“—”: nog geen meterstanden van vandaag.</p>
-        <a class="more" data-link="period" hidden>Vandaag in Grafana ›</a>
-      </section>
-
-      <section class="card" aria-labelledby="h-batterij">
-        <h2 id="h-batterij">Batterij <em id="bat-label">live</em></h2>
-        <button type="button" class="batrow" data-sheet="batterij" aria-label="Laadniveau">
-          <span class="batbar"><span data-bar></span><span class="lim" data-lim></span></span>
-          <b class="num" data-v="soc">—</b>
-        </button>
-        <div class="kpis">
-          <button type="button" class="kpi" data-sheet="batterij"><span class="l">Nog beschikbaar</span><span class="val" data-v="beschikbaar">—</span></button>
-          <button type="button" class="kpi" data-sheet="batterij"><span class="l">Vandaag geladen · ontladen</span><span class="val" data-v="geladen">—</span></button>
-        </div>
-        <a class="more" data-link="battery" hidden>Batterij in Grafana ›</a>
-      </section>
-
-      <section class="card" aria-labelledby="h-verwacht">
-        <h2 id="h-verwacht">Zon verwacht <em id="fc-label">—</em></h2>
-        <div class="kpis">
-          <button type="button" class="kpi calc" data-sheet="verwacht"><span class="l"><i class="sw" style="--c:var(--zon)"></i>Nog vandaag</span><span class="val" data-v="fc-rest">—</span><span class="sub" data-v="fc-rest-sub"></span></button>
-          <button type="button" class="kpi calc" data-sheet="verwacht"><span class="l"><i class="sw" style="--c:var(--zon)"></i>Morgen</span><span class="val" data-v="fc-morgen">—</span><span class="sub" data-v="fc-morgen-sub"></span></button>
-        </div>
-      </section>
-
-      <section class="card" aria-labelledby="h-geld">
-        <h2 id="h-geld">Geld vandaag <em>00:00 – nu</em></h2>
-        <div class="kpis">
-          <button type="button" class="kpi" data-sheet="kosten:dag"><span class="l">Energierekening</span><span class="val" data-v="rekening">—</span><span class="sub" data-v="rekening-sub"></span></button>
-          <button type="button" class="kpi calc" data-sheet="bespaard:dag"><span class="l">Bespaard door batterij</span><span class="val" data-v="bespaard">—</span><span class="sub">berekend, zonder salderen</span></button>
-        </div>
+    <div class="col">
+      <section class="card list">
+        <a href="#rendement" class="row"><span class="l">Rendement<small>van zon via de batterij naar huis</small></span><b data-v="r-via">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
+        <a href="#gezondheid" class="row"><span class="l">Gezondheid<small data-v="soh-sub"></small></span><b data-v="soh">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
       </section>
     </div>
   </main>
+  <main class="page" id="scr-rendement" hidden>
+    <section class="card" data-part="rendement"></section>
+    <section class="card">
+      <h2>Per vermogen</h2>
+      <div data-eff></div>
+    </section>
+  </main>
+  <main class="page" id="scr-gezondheid" hidden><section class="card" data-part="gezondheid"></section></main>
 
-  <!-- Historie: one week, month or year against the same period last year (app_history, 026). -->
+  <!-- Historie: one day, week, month or year; one chart, the row you tap decides which (app_history, 026). -->
   <main class="cols" id="scr-historie" hidden>
     <div class="hist-bar">
-      <div class="seg" role="group" aria-label="Periode">
-        <button type="button" data-hunit="day">Dag</button><button type="button" data-hunit="week">Week</button><button type="button" data-hunit="month">Maand</button><button type="button" data-hunit="year">Jaar</button>
-      </div>
+      <div class="seg" role="group" aria-label="Periode"><button type="button" data-hunit="day">Dag</button><button type="button" data-hunit="week">Week</button><button type="button" data-hunit="month">Maand</button><button type="button" data-hunit="year">Jaar</button></div>
       <div class="hist-nav">
-        <button type="button" id="hist-prev" aria-label="Vorige periode">‹</button>
-        <b id="hist-label">—</b>
-        <button type="button" id="hist-next" aria-label="Volgende periode">›</button>
+        <button type="button" id="hist-prev" aria-label="Vorige periode"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg></button>
+        <b id="hist-label" aria-live="polite">—</b>
+        <button type="button" id="hist-next" aria-label="Volgende periode"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="m2 2 8 8-8 8"/></svg></button>
       </div>
-      <em id="hist-note"></em>
     </div>
-
-    <div class="side">
-      <section class="card" aria-labelledby="h-htot">
-        <h2 id="h-htot">Energie</h2>
-        <div class="kpis">
-          <button type="button" class="kpi" data-sheet="hopgewekt"><span class="l"><i class="sw" style="--c:var(--zon)"></i>Opgewekt</span><span class="val" data-v="h-opgewekt">—</span><span class="sub" data-v="h-opgewekt-ly"></span></button>
-          <button type="button" class="kpi" data-sheet="hverbruik"><span class="l"><i class="sw" style="--c:var(--huis)"></i>Verbruik</span><span class="val" data-v="h-verbruik">—</span><span class="sub" data-v="h-verbruik-ly"></span></button>
-          <button type="button" class="kpi" data-sheet="hzelfv"><span class="l"><i class="sw" style="--c:var(--deel)"></i>Zelfvoorzienend</span><span class="val" data-v="h-zelfv">—</span><span class="sub" data-v="h-zelfv-ly"></span></button>
-          <button type="button" class="kpi" data-sheet="hbenut"><span class="l"><i class="sw" style="--c:var(--deel)"></i>Zelf benut</span><span class="val" data-v="h-benut">—</span><span class="sub" data-v="h-benut-ly"></span></button>
-          <button type="button" class="kpi" data-sheet="hnet"><span class="l"><i class="sw" style="--c:var(--uit)"></i>Afgenomen · teruggeleverd</span><span class="val" data-v="h-net">—</span><span class="sub" data-v="h-net-ly"></span></button>
-          <button type="button" class="kpi" data-sheet="hrekening"><span class="l">Energierekening</span><span class="val" data-v="h-rekening">—</span><span class="sub" data-v="h-rekening-ly"></span></button>
-        </div>
-      </section>
-
-      <section class="card" aria-labelledby="h-hgas">
-        <h2 id="h-hgas">Gas en graaddagen</h2>
-        <div class="kpis">
-          <button type="button" class="kpi" data-sheet="hgas"><span class="l"><i class="sw" style="--c:var(--gas)"></i>Gas</span><span class="val" data-v="h-gas">—</span><span class="sub" data-v="h-gas-ly"></span></button>
-          <button type="button" class="kpi" data-sheet="hgas"><span class="l">Graaddagen</span><span class="val" data-v="h-graad">—</span><span class="sub" data-v="h-graad-ly"></span></button>
-          <button type="button" class="kpi" data-sheet="hgas"><span class="l">Gas per graaddag</span><span class="val" data-v="h-gpg">—</span><span class="sub" data-v="h-gpg-ly"></span></button>
-        </div>
-      </section>
-      <!-- Batterij: the selected period's charge, discharge, socket, output and conversion loss (app_history.battery,
-           battery_loss() of 076/077, the same function as the Batterij screen and Grafana); hidden before the battery. -->
-      <section class="card" aria-labelledby="h-hbat" data-hbat hidden>
-        <h2 id="h-hbat">Batterij <em>geladen en ontladen</em></h2>
-        <div class="kpis">
-          <button type="button" class="kpi" data-sheet="hbatterij"><span class="l"><i class="sw" style="--c:var(--bat)"></i>Geladen · ontladen</span><span class="val" data-v="hb-gel">—</span><span class="sub" data-v="hb-gel-sub"></span></button>
-          <button type="button" class="kpi" data-sheet="hbatterij"><span class="l">Naar het huis</span><span class="val" data-v="hb-huis">—</span><span class="sub" data-v="hb-huis-sub"></span></button>
-          <button type="button" class="kpi" data-sheet="hbatterij"><span class="l">Verlies bij omzetten</span><span class="val" data-v="hb-verlies">—</span><span class="sub" data-v="hb-verlies-sub"></span></button>
-          <button type="button" class="kpi" data-sheet="hbatterij"><span class="l">Volle cycli</span><span class="val" data-v="hb-cycli">—</span><span class="sub" data-v="hb-cycli-sub"></span></button>
-        </div>
-        <p class="note" data-hbnote hidden></p>
-      </section>
-      <!-- Auto: charging sessions in the selected week, month or year against last year (app_history_car, 039);
-           hidden for a single day. Moved here from Meer on 2026-11-21. -->
-      <section class="card" aria-labelledby="h-hauto" data-hauto>
-        <h2 id="h-hauto">Auto <em>geladen</em></h2>
-        <div class="kpis">
-          <button type="button" class="kpi" data-sheet="hauto"><span class="l">Thuis</span><span class="val" data-v="ha-home">—</span><span class="sub" data-v="ha-home-sub"></span></button>
-          <button type="button" class="kpi" data-sheet="hauto"><span class="l">Thuis laden: vergoed − kosten</span><span class="val" data-v="ha-net">—</span><span class="sub" data-v="ha-net-sub"></span></button>
-          <button type="button" class="kpi" data-sheet="hauto"><span class="l">Werk</span><span class="val" data-v="ha-work">—</span><span class="sub" data-v="ha-work-sub"></span></button>
-          <button type="button" class="kpi" data-sheet="hauto"><span class="l">Onderweg</span><span class="val" data-v="ha-public">—</span><span class="sub" data-v="ha-public-sub"></span></button>
-        </div>
-        <p class="note" data-hacar hidden></p>
-        <p class="note" data-mreading hidden></p>
-        <a class="more" data-hacarlink hidden>Auto in Grafana ›</a>
-      </section>
-    </div>
-
-    <div class="main-col">
-      <section class="card" aria-labelledby="h-hopg">
-        <h2 id="h-hopg">Opgewekt <em>kWh</em></h2>
-        <button type="button" class="chart" data-sheet="hopgewekt" aria-label="Opgewekt per periode" data-hchart="opgewekt"></button>
-        <p class="legend"><span><i class="sq" style="--c:var(--zon)"></i>deze periode</span><span><i class="ln dash" style="border-top-color:var(--ref)"></i>vorig jaar</span></p>
-      </section>
-      <section class="card" aria-labelledby="h-hverb">
-        <h2 id="h-hverb">Verbruik <em>kWh</em></h2>
-        <button type="button" class="chart" data-sheet="hverbruik" aria-label="Verbruik per periode" data-hchart="verbruik"></button>
-        <p class="legend"><span><i class="sq" style="--c:var(--huis)"></i>deze periode</span><span><i class="ln dash" style="border-top-color:var(--ref)"></i>vorig jaar</span></p>
-        <a class="more" data-hlink hidden>Deze periode in Grafana ›</a>
-      </section>
-      <section class="card" aria-labelledby="h-hsoc">
-        <h2 id="h-hsoc">Batterij <em data-v="h-soc-sub"></em></h2>
-        <button type="button" class="chart" data-sheet="hbatterij" aria-label="Laadniveau, laden en ontladen van de batterij in deze periode" data-hsoc></button>
-        <p class="legend"><span data-v="h-soc-lg1"></span><span><i class="sq" style="--c:var(--bat)"></i>laden</span><span><i class="sq" style="--c:var(--bat-uit)"></i>ontladen</span><span data-v="h-soc-lg2"></span></p>
-      </section>
-    </div>
+    <section class="card" id="hist-card" aria-live="off">
+      <p class="cap" data-v="h-name"></p>
+      <p class="big" data-v="h-val">—</p>
+      <p class="cmp" data-v="h-cmp"></p>
+      <div class="chart" data-hchart></div>
+      <p class="legend" data-v="h-legend"></p>
+      <button type="button" class="row" data-sheet="hopgewekt" id="hist-more"><span class="l" data-v="h-more"></span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></button>
+    </section>
+    <section class="card list" data-hrows aria-label="Kies wat de grafiek toont"></section>
   </main>
 
-  <!-- Geld: the bill this month and year, battery savings; until 2027 this year under the 2027 rules, from 2027 this year against the same days with salderen (app_money, 027, 070). -->
+  <!-- Geld: this month and year, per month, what the battery saved, the end of salderen (app_money, 027, 070). -->
   <main class="cols" id="scr-geld" hidden>
-    <div class="main-col">
-      <section class="card" aria-labelledby="h-grek">
-        <h2 id="h-grek">Energierekening <em><a href="#contracten">Contracten ›</a></em></h2>
-        <div class="kpis">
-          <button type="button" class="kpi" data-sheet="kosten:maand"><span class="l">Deze maand</span><span class="val" data-v="g-maand">—</span><span class="sub" data-v="g-maand-sub"></span></button>
-          <button type="button" class="kpi" data-sheet="kosten:jaar"><span class="l">Dit jaar</span><span class="val" data-v="g-jaar">—</span><span class="sub" data-v="g-jaar-sub"></span></button>
-        </div>
-      </section>
-
-      <section class="card" aria-labelledby="h-gmnd">
-        <h2 id="h-gmnd">Energierekening per maand <em>€</em></h2>
-        <button type="button" class="chart" data-sheet="kosten:jaar" aria-label="Energierekening per maand" data-gchart></button>
+    <div class="col">
+      <div class="tiles">
+        <button type="button" data-sheet="kosten:maand" class="tile"><span class="l"><i class="dot" style="--c:var(--accent)"></i>Deze maand</span><b data-v="g-maand">—</b></button>
+        <button type="button" data-sheet="kosten:jaar" class="tile"><span class="l"><i class="dot" style="--c:var(--accent)"></i>Dit jaar</span><b data-v="g-jaar">—</b></button>
+      </div>
+      <section class="card">
+        <h2>Kosten per maand</h2>
+        <div class="chart" data-gchart></div>
         <p class="legend"><span><i class="sq" style="--c:var(--accent)"></i>dit jaar</span><span><i class="ln dash" style="border-top-color:var(--ref)"></i>vorig jaar</span></p>
-        <a class="more" data-link="money" hidden>Geld in Grafana ›</a>
       </section>
     </div>
-
-    <div class="side">
-      <section class="card" aria-labelledby="h-gbes">
-        <h2 id="h-gbes">Bespaard door de batterij <em><span class="chip">berekend</span></em></h2>
-        <div class="kpis kpis3">
-          <button type="button" class="kpi calc" data-sheet="bespaard:dag"><span class="l">Vandaag</span><span class="val" data-v="g-bv">—</span></button>
-          <button type="button" class="kpi calc" data-sheet="bespaard:maand"><span class="l">Deze maand</span><span class="val" data-v="g-bm">—</span></button>
-          <button type="button" class="kpi calc" data-sheet="bespaard:totaal"><span class="l">Sinds installatie</span><span class="val" data-v="g-bt">—</span><span class="sub" data-v="g-bt-sub"></span></button>
-        </div>
-        <button type="button" class="payback" data-sheet="bespaard:totaal" data-payback hidden>
-          <span class="batbar"><span data-pbar></span></span><span class="sub" data-v="g-pb"></span>
-        </button>
-        <p class="note" data-gnote hidden>Nog alleen vandaag: de eerdere dagen worden nog niet opgeteld (de dagtaak in de database staat nog niet aan).</p>
+    <div class="col">
+      <section class="card list">
+        <h2>Bespaard door de batterij</h2>
+        <button type="button" data-sheet="bespaard:dag" class="row"><span class="l">Vandaag</span><b data-v="g-bv">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></button>
+        <button type="button" data-sheet="bespaard:maand" class="row"><span class="l">Deze maand</span><b data-v="g-bm">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></button>
+        <button type="button" data-sheet="bespaard:totaal" class="row"><span class="l">Sinds installatie<small data-v="g-pb"></small></span><b data-v="g-bt">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></button>
+        <div class="level thin" data-payback hidden><i data-pbar></i></div>
+        <p class="note" data-gnote hidden>Nog alleen vandaag: de eerdere dagen worden nog niet opgeteld.</p>
       </section>
-
-      <section class="card" aria-labelledby="h-g27" data-g27card>
-        <h2 id="h-g27">Klaar voor 2027 <em><span class="chip">berekend</span></em></h2>
-        <div class="kpis">
-          <button type="button" class="kpi" data-sheet="g2027"><span class="l">Dit jaar, echt</span><span class="val" data-v="g-27real">—</span><span class="sub">met salderen</span></button>
-          <button type="button" class="kpi calc" data-sheet="g2027"><span class="l">Dit jaar, regels van 2027</span><span class="val" data-v="g-27">—</span><span class="sub" data-v="g-27diff"></span></button>
-        </div>
-        <table class="t27"><thead><tr><th></th><th>echt</th><th>2027</th></tr></thead><tbody data-g27></tbody></table>
-      </section>
-
-      <section class="card" aria-labelledby="h-gsal" data-gsalcard hidden>
-        <h2 id="h-gsal">Salderen voorbij <em><span class="chip">berekend</span></em></h2>
-        <div class="kpis">
-          <button type="button" class="kpi" data-sheet="gsalderen"><span class="l">Dit jaar, echt</span><span class="val" data-v="gs-real">—</span><span class="sub">zonder salderen</span></button>
-          <button type="button" class="kpi calc" data-sheet="gsalderen"><span class="l">Met salderen</span><span class="val" data-v="gs-sal">—</span><span class="sub" data-v="gs-diff"></span></button>
-        </div>
+      <section class="card list">
+        <div data-g27card><button type="button" data-sheet="g2027" class="row"><span class="l">Dit jaar met de regels van 2027<small data-v="g-27diff"></small></span><b data-v="g-27">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></button></div>
+        <div data-gsalcard hidden><button type="button" data-sheet="gsalderen" class="row"><span class="l">Salderen voorbij<small data-v="gs-sub"></small></span><b data-v="gs-diff">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></button></div>
+        <a href="#contracten" class="row"><span class="l">Contracten</span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
       </section>
     </div>
   </main>
+  <main class="page" id="scr-contracten" hidden>
+    <h2>Lopend en komend</h2>
+    <section class="card list" data-clist="now"></section>
+    <h2>Afgelopen</h2>
+    <section class="card list" data-clist="past"></section>
+  </main>
 
-  <!-- Contracten: every energy contract with its prices and what each term cost (app_contracts, 031). -->
-  <main class="contracts" id="scr-contracten" hidden>
-    <p class="lede"><a href="#geld">‹ Geld</a> · Alle energiecontracten, met wat elke looptijd kostte. Tik op een contract voor de details.</p>
-    <section class="card" aria-labelledby="h-clop">
-      <h2 id="h-clop">Lopend en komend</h2>
-      <div class="clist" data-clist="now"></div>
+  <!-- Meer: a menu; every subject has its own page. -->
+  <main class="page" id="scr-meer" hidden>
+    <section class="card list">
+      <a href="#stekkers" class="row"><span class="l">Stekkers</span><b data-v="plugs-sum">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
+      <a href="#basislast" class="row"><span class="l">Basislast</span><b data-v="m-med">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
+      <a href="#records" class="row"><span class="l">Zonrecords</span><b data-v="m-rec-day">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
+      <a href="#contracten" class="row"><span class="l">Contracten</span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
     </section>
-    <section class="card" aria-labelledby="h-cafg">
-      <h2 id="h-cafg">Afgelopen</h2>
-      <div class="clist" data-clist="past"></div>
+    <section class="card list">
+      <a href="#status" class="row"><span class="l">Status</span><b data-v="m-stat-sum">—</b><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
+      <a href="#uitleg" class="row"><span class="l">Uitleg</span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
+      <a href="?kiosk" class="row"><span class="l">Wandweergave</span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
+      <a class="row" data-link="day" hidden><span class="l">Grafana<small>opent in een nieuw venster</small></span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></a>
     </section>
   </main>
-
-  <!-- Meer: base load and plugs, the car this year, every source's status, a glossary and links (app_meer, 033). -->
-  <main class="cols" id="scr-meer" hidden>
-    <div class="main-col">
-      <section class="card" aria-labelledby="h-mverb">
-        <h2 id="h-mverb">Basislast <em>01:00 – 05:00</em></h2>
-        <div class="kpis">
-          <button type="button" class="kpi" data-sheet="mbasis"><span class="l">Vannacht</span><span class="val" data-v="m-last">—</span><span class="sub" data-v="m-last-sub"></span></button>
-          <button type="button" class="kpi" data-sheet="mbasis"><span class="l">Gewoonlijk</span><span class="val" data-v="m-med">—</span><span class="sub" data-v="m-med-sub"></span></button>
-          <button type="button" class="kpi wide" data-sheet="mbasis"><span class="l">Laatste 12 maanden</span><span class="val" data-v="m-year">—</span><span class="sub" data-v="m-year-sub"></span></button>
-        </div>
-        <button type="button" class="chart" data-sheet="mbasis" aria-label="Basislast per nacht, laatste 60 nachten" data-mchart></button>
-        <p class="legend"><span><i class="sq" style="--c:var(--huis)"></i>per nacht</span><span><i class="sq" style="--c:var(--ref)"></i>auto laadde thuis</span><span><i class="ln dash" style="border-top-color:var(--fg)"></i>gewoonlijk</span></p>
-      </section>
-
-      <section class="card" aria-labelledby="h-mstek">
-        <h2 id="h-mstek">Stekkers <em>vandaag · vannacht</em></h2>
-        <table class="t27 tplugs"><thead><tr><th></th><th>vandaag</th><th>vannacht</th></tr></thead><tbody data-mplugs></tbody></table>
-        <a class="more" data-link="plugs" hidden>Stekkers in Grafana ›</a>
-      </section>
-
-      <section class="card" aria-labelledby="h-mstek30">
-        <h2 id="h-mstek30">Stekkers per jaar <em>laatste 30 dagen</em></h2>
-        <button type="button" class="tbtn" data-sheet="plugs" aria-label="Stekkers per jaar, hoe berekend">
-          <table class="t27 tplugs tp30"><thead><tr><th></th><th>30 dagen</th><th>per dag</th><th>per jaar</th></tr></thead><tbody data-mplugs30></tbody></table>
-        </button>
-        <a class="more" data-link="plugs" hidden>Stekkers in Grafana ›</a>
-      </section>
-
-    </div>
-
-    <div class="side">
-      <section class="card" aria-labelledby="h-mstat">
-        <h2 id="h-mstat">Status <em data-v="m-stat-sum"></em></h2>
-        <dl class="srcs" data-msrc></dl>
-        <ul class="warns" data-mwarn hidden></ul>
-        <a class="more" data-link="tech" hidden>Techniek in Grafana ›</a>
-      </section>
-
-
-      <section class="card" aria-labelledby="h-mrec">
-        <h2 id="h-mrec">Zonrecords <em data-v="m-rec-since"></em></h2>
-        <div class="kpis">
-          <button type="button" class="kpi" data-sheet="records"><span class="l">Beste dag</span><span class="val" data-v="m-rec-day">—</span><span class="sub" data-v="m-rec-day-sub"></span></button>
-          <button type="button" class="kpi" data-sheet="records"><span class="l">Beste maand</span><span class="val" data-v="m-rec-month">—</span><span class="sub" data-v="m-rec-month-sub"></span></button>
-          <button type="button" class="kpi" data-sheet="records"><span class="l" data-v="m-rec-yday-l">Beste dag dit jaar</span><span class="val" data-v="m-rec-yday">—</span><span class="sub" data-v="m-rec-yday-sub"></span></button>
-          <button type="button" class="kpi" data-sheet="records"><span class="l" data-v="m-rec-avg-l">Gemiddelde dag dit jaar</span><span class="val" data-v="m-rec-avg">—</span><span class="sub" data-v="m-rec-avg-sub"></span></button>
-        </div>
-        <a class="more" data-link="period" hidden>Records in Grafana ›</a>
-      </section>
-
-      <section class="card" aria-labelledby="h-mlinks">
-        <h2 id="h-mlinks">Ook</h2>
-        <ul class="mlinks" data-mlinks></ul>
-      </section>
-    </div>
-    <!-- Full width under both columns (2026-11-21): in the right column it made that column twice as long. -->
-    <section class="card wide" aria-labelledby="h-muitleg">
-      <h2 id="h-muitleg">Uitleg</h2>
-      <div class="gloss" data-mgloss></div>
-    </section>
-  </main>
-
-  <!-- Batterij: today's charge level, counters, efficiency per power band and health (app_battery_*, 025). -->
-  <main class="cols" id="scr-batterij" hidden>
-    <div class="side">
-      <section class="card" aria-labelledby="h-bnu">
-        <h2 id="h-bnu">Nu <em>live</em></h2>
-        <button type="button" class="batrow" data-sheet="batterij" aria-label="Laadniveau">
-          <span class="batbar"><span data-bar></span><span class="lim" data-lim></span></span>
-          <b class="num" data-v="soc">—</b>
-        </button>
-        <div class="kpis kpis3">
-          <button type="button" class="kpi" data-sheet="batterij"><span class="l">Vermogen cellen</span><span class="val" data-v="bat-w">—</span><span class="sub" data-v="bat-state"></span></button>
-          <button type="button" class="kpi" data-sheet="batterij"><span class="l">Nog beschikbaar</span><span class="val" data-v="beschikbaar">—</span></button>
-          <button type="button" class="kpi" data-sheet="batterij"><span class="l">Temperatuur</span><span class="val" data-v="bat-temp">—</span><span class="sub" data-v="bat-temp-sub"></span></button>
-        </div>
-      </section>
-
-      <section class="card" aria-labelledby="h-gel">
-        <h2 id="h-gel">Geladen en ontladen</h2>
-        <div class="kpis">
-          <button type="button" class="kpi" data-sheet="batterij"><span class="l">Vandaag geladen · ontladen</span><span class="val" data-v="geladen">—</span><span class="sub" data-v="socket-today"></span></button>
-          <button type="button" class="kpi" data-sheet="gezondheid"><span class="l">Sinds nieuw geladen · ontladen</span><span class="val" data-v="sinds-nieuw">—</span><span class="sub" data-v="sinds-nieuw-sub"></span></button>
-          <button type="button" class="kpi" data-sheet="rendement"><span class="l">Rendement aan de cellen</span><span class="val" data-v="celrendement">—</span><span class="sub">laatste 30 dagen</span></button>
-          <button type="button" class="kpi" data-sheet="rendement"><span class="l">Verlies bij omzetten</span><span class="val" data-v="verlies">—</span><span class="sub" data-v="verlies-sub">laatste 30 dagen</span></button>
-        </div>
-      </section>
-
-      <section class="card" aria-labelledby="h-gez">
-        <h2 id="h-gez">Gezondheid</h2>
-        <div class="kpis kpis3">
-          <button type="button" class="kpi" data-sheet="gezondheid"><span class="l">Gezondheid (SOH)</span><span class="val" data-v="soh">—</span><span class="sub">zoals de batterij meldt</span></button>
-          <button type="button" class="kpi" data-sheet="gezondheid"><span class="l">Capaciteit</span><span class="val" data-v="rated">—</span><span class="sub">volgens de batterij</span></button>
-          <button type="button" class="kpi" data-sheet="gezondheid"><span class="l">Volle cycli</span><span class="val" data-v="cycli">—</span><span class="sub">sinds nieuw</span></button>
-          <button type="button" class="kpi" data-sheet="batterij"><span class="l">Temperatuur vandaag</span><span class="val" data-v="temp-range">—</span></button>
-          <button type="button" class="kpi" data-sheet="gezondheid"><span class="l">Stand-byverbruik</span><span class="val" data-v="standby">—</span><span class="sub" data-v="standby-sub"></span></button>
-        </div>
-        <a class="more" data-link="tech" hidden>Batterij in Techniek ›</a>
-      </section>
-
-      <section class="card" aria-labelledby="h-b30">
-        <h2 id="h-b30">Laatste 30 dagen <em>per dag</em></h2>
-        <button type="button" class="chart" data-sheet="b30" aria-label="Laadniveau, laden en ontladen per dag, laatste 30 dagen" data-b30-chart></button>
-        <p class="legend"><span>laadniveau: laagste – hoogste</span><span><i class="sq" style="--c:var(--bat)"></i>laden</span><span><i class="sq" style="--c:var(--bat-uit)"></i>ontladen</span><span>kWh</span></p>
-      </section>
-    </div>
-
-    <div class="main-col">
-
-      <section class="card" aria-labelledby="h-socdag">
-        <h2 id="h-socdag">Laadniveau vandaag <em>00:00 – nu</em></h2>
-        <!-- 075: the charge level with, under it on the same time axis, the power of the cells (one card since 2026-11-29) -->
-        <button type="button" class="chart" data-sheet="batterij" aria-label="Laadniveau en vermogen van de cellen vandaag" data-soc-chart></button>
-        <p class="legend"><span data-v="soc-range"></span><span><i class="sq" style="--c:var(--bat)"></i>laden</span><span><i class="sq" style="--c:var(--bat-uit)"></i>ontladen</span><span>kW, per 5 min</span></p>
-        <a class="more" data-link="battery" hidden>Laadniveau in Grafana ›</a>
-      </section>
-
-      <section class="card" aria-labelledby="h-rend">
-        <h2 id="h-rend">Rendement per vermogen <em>laatste 30 dagen</em></h2>
-        <div class="eff" data-eff></div>
-        <a class="more" data-link="battery" hidden>Rendement in Grafana ›</a>
-      </section>
-    </div>
-  </main>
+  <main class="page" id="scr-stekkers" hidden><section class="card" data-part="plugs"></section></main>
+  <main class="page" id="scr-basislast" hidden><section class="card" data-part="mbasis"></section></main>
+  <main class="page" id="scr-records" hidden><section class="card" data-part="records"></section></main>
+  <main class="page" id="scr-status" hidden><section class="card" data-part="status"></section></main>
+  <main class="page" id="scr-uitleg" hidden><section class="card list gloss" data-mgloss></section></main>
 
   <nav class="tabbar" aria-label="Schermen" data-tabs></nav>
 </div>

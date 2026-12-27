@@ -2,7 +2,6 @@
 
 import { $, fmt, hm, isNum, kwh, num, plain, power, state } from "./util.js";
 import { refreshSheet } from "./sheets.js";
-import { fetchBattery } from "./screens.js";
 
 // ---------- Zon sheet: per string (app_solar_live with the live stream, /api/solar for the day) ----------
 export const STRINGS = [["east", "Oost", "var(--oost)"], ["west", "West", "var(--zon)"]];
@@ -40,8 +39,8 @@ export function stringsInfo(day) {
     const txt = isNum(m) ? `${fmt[0].format(m)} min` : "—";
     return s?.[`${key}_stuck`] ? `<b style="color:var(--bad-text)">${txt} · nu</b>` : m > 0 ? `<b style="color:var(--warn-text)">${txt}</b>` : txt;
   };
-  const head = STRINGS.map(([, name, c]) => `<th><i class="sq" style="--c:${c}"></i>${name}</th>`).join("");
-  const table = `<table class="t27 tstrings"><thead><tr><th></th>${head}</tr></thead><tbody>
+  const head = STRINGS.map(([, name, c]) => `<th><i class="dot" style="--c:${c}"></i>${name}</th>`).join("");
+  const table = `<table class="t27"><thead><tr><th></th>${head}</tr></thead><tbody>
     <tr><th scope="row">Nu</th>${cell((k) => (live ? plain(power(s[`${k}_w`])) : "—"))}</tr>
     <tr><th scope="row">Spanning · stroom</th>${cell((k) => (live && isNum(s[`${k}_v`]) ? `${num(s[`${k}_v`], 0)} V · ${num(s[`${k}_a`], 2)} A` : "—"))}</tr>
     <tr><th scope="row">Vandaag</th>${cell((k) => (day ? plain(kwh(day[`${k}_kwh`])) : "—"))}</tr>
@@ -124,12 +123,6 @@ async function fetchDetail() {
 export function maybeFetchDetail() {
   if (Date.now() - state.detailAt > (state.config.detailInterval ?? 60) * 1000) fetchDetail();
 }
-// The Batterij sheet reuses the Batterij screen's data (/api/battery).
-state.batteryAt = 0;
-export function maybeFetchBattery() {
-  if (Date.now() - state.batteryAt > (state.config.batteryInterval ?? 60) * 1000) { state.batteryAt = Date.now(); fetchBattery(); }
-}
-
 const hourRange = (iso) => { const a = hm(iso); return `${a}–${String((+a.slice(0, 2) + 1) % 24).padStart(2, "0")}:00`; };
 // The hour of the day's rows with the highest value, as "1,2 kWh, 18:00–19:00".
 export function peakHour(hours, key, u, d = 1) {
@@ -194,7 +187,7 @@ export function dayChart(day, { bars, tick, line, width, digits = 1, tipFmt = (v
 
 // A chart in a sheet (drawn in after(), at the sheet's width) with its legend line under it.
 export const chartBlock = (key, legendHtml) => `<div class="chart" data-dchart="${key}"></div>${legendHtml}`;
-export const drawChart = (key, opts) => () => { const box = $(`[data-dchart="${key}"]`); if (box) box.innerHTML = dayChart(state.detail?.data, { ...opts, width: box.clientWidth }); };
+export const drawChart = (key, opts) => (el) => { const box = $(`[data-dchart="${key}"]`, el); if (box) box.innerHTML = dayChart(state.detail?.data, { ...opts, width: box.clientWidth }); };
 export const sq = (c, t) => `<span><i class="sq" style="--c:${c}"></i>${t}</span>`;
 export const dash = (t, c = "var(--fg)") => `<span><i class="ln dash" style="border-top-color:${c}"></i>${t}</span>`;
 export const lineLg = (t, c) => `<span><i class="ln" style="--c:${c}"></i>${t}</span>`;

@@ -1,5 +1,5 @@
-// Headless-browser check: opens every screen, every sheet and the wall view of the app and fails
-// on any JavaScript error. Run by smoke_test.sh inside the puppeteer image:
+// Headless-browser check: opens every screen and page, every choice on them (period, measure), every
+// sheet and the wall view of the app, walks the back button, and fails on any JavaScript error. Run by smoke_test.sh inside the puppeteer image:
 //   node browser_check.js http://app:8080
 // What counts as an error: console.error, uncaught page errors, failed requests, HTTP >= 400.
 // Nothing is ignored (the page declares its icons, so no favicon noise has been seen). Pop-ups are
@@ -7,7 +7,7 @@
 const puppeteer = require('puppeteer');
 
 const BASE = process.argv[2] || 'http://127.0.0.1:8080';
-const SCREENS = ['thuis', 'batterij', 'historie', 'geld', 'meer', 'contracten'];
+const SCREENS = ['thuis', 'batterij', 'rendement', 'gezondheid', 'historie', 'geld', 'contracten', 'meer', 'stekkers', 'basislast', 'records', 'status', 'uitleg'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const errors = [];
 let sheets = 0, screens = 0;
@@ -48,6 +48,38 @@ let sheets = 0, screens = 0;
     }
   };
 
+  // Choose something on a screen: the button must end up pressed, and nothing may read undefined or NaN.
+  const press = async (sel) => {
+    await page.evaluate((q) => document.querySelector(q).click(), sel);
+    await sleep(150);
+    const r = await page.evaluate((q) => ({ on: document.querySelector(q)?.getAttribute('aria-pressed'), bad: document.querySelector('main:not([hidden])').textContent.match(/undefined|NaN|\[object/)?.[0] }), sel);
+    if (r.on !== 'true') errors.push(`[${where}] not chosen after a click`);
+    if (r.bad) errors.push(`[${where}] the screen shows "${r.bad}"`);
+  };
+  // Back returns to the screen you came from; a page opened directly goes to the tab it belongs to.
+  const at = () => page.evaluate(() => ({ screen: document.querySelector('main:not([hidden])').id.slice(4), tab: document.querySelector('.tab.on')?.dataset.screen, back: !document.getElementById('back').hidden }));
+  const step = async (what, sel, screen, tab, back) => {
+    await page.evaluate((q) => [...document.querySelectorAll(q)].find((e) => e.getClientRects().length).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })), sel);
+    await sleep(300);
+    const a = await at();
+    if (a.screen !== screen || a.tab !== tab || a.back !== back) errors.push(`[back button] ${what}: ${JSON.stringify(a)}, expected ${screen}, tab ${tab}, back ${back}`);
+  };
+  const walkBack = async () => {
+    where = 'back button';
+    await page.goto(`${BASE}/`, { waitUntil: 'networkidle2', timeout: 60000 });
+    await step('Thuis to Stekkers', '#scr-thuis a[href="#stekkers"]', 'stekkers', 'thuis', true);
+    await step('back to Thuis', '#back', 'thuis', 'thuis', false);
+    await step('Thuis to Batterij', '[data-go="#batterij"]', 'batterij', 'batterij', false);
+    await step('Batterij to Rendement', '#scr-batterij a[href="#rendement"]', 'rendement', 'batterij', true);
+    await step('back to Batterij', '#back', 'batterij', 'batterij', false);
+    await step('Geld', '.tab[data-screen="geld"]', 'geld', 'geld', false);
+    await step('Geld to Contracten', '#scr-geld a[href="#contracten"]', 'contracten', 'geld', true);
+    await step('back to Geld', '#back', 'geld', 'geld', false);
+    await page.goto('about:blank');
+    await page.goto(`${BASE}/#contracten`, { waitUntil: 'networkidle2', timeout: 60000 });
+    await step('back from a page opened directly', '#back', 'meer', 'meer', false);
+  };
+
   await page.goto(`${BASE}/#thuis`, { waitUntil: 'networkidle2', timeout: 60000 });
   await sleep(2500); // first live/today/money events
   for (const s of SCREENS) {
@@ -62,12 +94,30 @@ let sheets = 0, screens = 0;
         where = `historie ${u}`;
         await page.evaluate((u) => document.querySelector(`[data-hunit="${u}"]`).click(), u);
         await sleep(1200);
-        await openAll('[data-sheet]');
+        // every row puts its own subject in the chart, and "Meer over ..." opens that subject's sheet
+        const rows = await page.evaluate(() => [...document.querySelectorAll('[data-hm]')].map((b) => b.dataset.hm));
+        if (!rows.length) errors.push(`[${where}] no [data-hm] rows found`);
+        for (const m of rows) {
+          where = `historie ${u} ${m}`;
+          await press(`[data-hm="${m}"]`);
+          await openAll('#hist-more');
+        }
       }
       continue;
     }
+    for (const b of await page.evaluate(() => [...document.querySelectorAll('main:not([hidden]) :is([data-bseg], [data-eseg])')].map((e) => (e.dataset.bseg ? `[data-bseg="${e.dataset.bseg}"]` : `[data-eseg="${e.dataset.eseg}"]`)))) {
+      where = `${s} ${b}`;
+      await press(b);
+    }
+    where = s;
+    for (let i = await page.evaluate(() => document.querySelectorAll('main:not([hidden]) .fold-btn').length) - 1; i >= 0; i--) {
+      await page.evaluate((i) => document.querySelectorAll('main:not([hidden]) .fold-btn')[i].click(), i);
+      await sleep(60);
+      if (!(await page.evaluate((i) => document.querySelectorAll('main:not([hidden]) .fold-btn')[i].getAttribute('aria-expanded') === 'true', i))) errors.push(`[${s}] fold ${i} did not open`);
+    }
     await openAll(s === 'contracten' ? '[data-cid], [data-sheet]' : '[data-sheet]');
   }
+  await walkBack();
   where = 'kiosk';
   await page.goto(`${BASE}/?kiosk#thuis`, { waitUntil: 'networkidle2', timeout: 60000 });
   await sleep(3000);

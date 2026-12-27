@@ -9,96 +9,59 @@ card can link to the matching Grafana dashboard.
 
 ## What it shows
 
+Five tabs (Thuis, Batterij, Historie, Geld, Meer) and a page per subject under them. Back returns to the
+screen you came from, at the height you left it. A number opens a pop-up; a chart answers to a tap or a
+sideways slide with the value under your finger (a mouse gets the same label by hovering). Every pop-up and
+page has the same shape: the value, one line, a chart, a few facts, and "Hoe berekend" (method, caveats,
+source and the Grafana link), closed until tapped. A pop-up closes by pulling it down.
+
 ### Thuis
 
-- **Nu:** a flow picture of who feeds whom: sun on top, grid left, house right, battery at the
-  bottom, one line per pair (`app_live.flow_*_w`), coloured by source (yellow = sun, red = grid, purple =
-  battery), with idle routes as faint grey dashes. Each circle holds an icon, the live value and,
-  where it applies, today's kWh. Gas today sits top left, the outdoor temperature top right (the time of the reading
-  is in its detail sheet).
-- **Stekkers:** one chip per smart plug with its live power, and their sum.
-- **Vandaag:** generated with the share used yourself (not exported: used directly or stored),
-  house use, self-sufficiency, imported and exported, 00:00 – now.
-- **Geld vandaag:** the energy bill so far, and an estimate of what the battery saved today under the
-  2027 rules (no net metering), clearly marked as calculated.
-- **Batterij:** (also in the flow picture: charge level, state and the temperature the battery
-  reports) charge level with the lower limit, energy available above it, charged and discharged
-  today.
-- **Today in detail behind a tap:** the sun opens a sheet per solar string (live voltage, current and
-  power, today's energy per string against each plane's forecast, minutes at low voltage, a bar per
-  hour), and the house, grid, gas (with the outdoor temperature), battery and plug circles open today per hour (against
-  yesterday, import and export, gas with the outdoor temperature, the charge curve). Each plug opens
-  its own sheet: today per hour against its usual hour (median of 14 days), so far against its usual
-  day so far, its share of the house; "Alle stekkers" lists them all. Read only while such a sheet is open.
-- A status pill (stale sources, warnings) and a sheet behind every number. There is one sheet per
-  subject, wherever it is opened from, and all have the same shape: the value, one line, a chart, a few
-  facts, and "Hoe berekend" (method, caveats, source and the link to Grafana), closed until tapped.
-- Made for a phone: a sheet closes by pulling it down (or a quick flick) from its top, and a finger on
-  a chart shows the value of the bar or hour under it (sliding sideways moves it; on a screen's chart a
-  tap still opens its sheet, so there only a slide shows values). A mouse gets the same label by
-  hovering, at once and following the cursor, instead of the browser's own tooltip.
-  Touch screens show no ✕ on a sheet (still there for screen readers), mouse screens no grab bar.
-- A wall view at `/?kiosk`: always dark, large numbers, a clock, a small shift every minute against
-  burn-in, dimmed at night, and a screen wake lock. Without fresh data (over 30 s) it dims, the lines
-  stop and "verouderd · HH:MM" shows under the clock, so old numbers never read as live.
-
-### Historie
-
-One day, week, month or year at a time (‹ › to page back), against the same period last year: totals
-for energy, money and gas with the change, gas per degree day, and bars for generated and used energy
-(per hour for a day, per day for a week or month, per month for a year) with last year as a grey line. While a period is still running, last
-year is counted up to the same day. Every total opens a sheet with a chart of the selected period:
-running totals against last year, the share per day, import and export, the bill stacked by part,
-gas against degree days. An **Auto** card (week, month, year) shows charging at home, at work and on
-the road against last year, and says up to when home sessions have been imported. Below them the battery's charge level for the same period: the
-curve per 5 minutes for a day, and for longer periods a bar from the lowest to the highest level per
-day (per month for a year), coloured by level like the Batterij chart.
-
-### Geld
-
-- **Energierekening:** this month and this year, with the parts (electricity, gas, fixed costs).
-- **Energierekening per maand:** this year per month, last year as a grey line (negative months
-  below zero).
-- **Bespaard door de batterij** (calculated): today, this month and since installation, under the
-  rules that apply from 2027; with `BATTERY_PRICE_EUR` set, a payback bar against that price.
-- **Klaar voor 2027** (calculated): this year's measured energy billed at the 2027 rules and prices,
-  next to the real bill, per part.
-
-### Contracten
-
-`#contracten` (from Geld and Meer): every energy contract with its prices, status (lopend, komend,
-afgelopen) and what each term cost: kWh and m³, each cost part, the total and the average per day,
-plus solar and self-sufficiency over the term. Tap a contract for the details. Read-only; entering a
-new contract still happens in the source (see the deployment notes).
+- **The flow picture:** who feeds whom, live: sun on top, grid left, house right, battery at the bottom, one
+  line per pair (`app_live.flow_*_w`) in the colour of its source (yellow = sun, red = grid, purple =
+  battery). Each circle has the power now, large, and small under it today's kWh (sun, house), today's import
+  and export (grid) or the charge level and temperature (battery). Gas today sits top left, the outdoor
+  temperature top right. Sun, grid, house and gas open today per hour; the battery opens its own screen.
+- **Vandaag, four tiles:** the share of the sun used yourself, the bill so far, tomorrow's solar forecast,
+  and what the smart plugs draw now.
+- One line appears only when there is something to say: old numbers, or a full battery while solar goes to
+  the grid.
 
 ### Batterij
 
-- **Nu:** charge level with the lower limit, the power of the cells (laadt / ontlaadt / rust),
-  energy available above the lower limit, temperature. Live, from the same stream as Thuis.
-- **Geladen en ontladen:** today, since new (the battery's lifetime counters), and the efficiency at
-  the cells over the last 30 days.
-- **Gezondheid:** the battery's own state-of-health figure, its rated capacity, full cycles since new
-  (charged ÷ capacity) and today's temperature range.
-- **Laadniveau vandaag:** the charge level from midnight to now with the two limits as dashed steps.
-- **Rendement per vermogen:** per power band over the last 30 days, which share comes out on the other
-  side for each path (sun → battery + house, battery → house, socket → battery, sun → house).
+Charge level (green, amber, red) and temperature, what is available above the lower limit and what the
+battery does now. One chart, for today or the last 30 days: the charge level on top, charging (up) and
+discharging (down) under it. Pages: **Rendement** (what reaches the house directly and through the battery,
+the losses, and the efficiency per power band) and **Gezondheid** (state of health, capacity, full cycles).
+
+### Historie
+
+One day, week, month or year at a time (‹ › to page), against the same period last year; while a period still
+runs, last year is counted up to the same day. One list: generated, own use of the sun, house use, import,
+self-sufficiency, gas, the bill, the battery and the car. Tap a row and the chart shows it; "Meer over …"
+opens the details (running totals, the bill by part, gas against degree days, places the car charged).
+
+### Geld
+
+This month and this year, the bill per month against last year, what the battery saved (calculated; with
+`BATTERY_PRICE_EUR` set, a payback bar), and this year at the 2027 rules next to the real bill. From the end
+of net metering that last row becomes what the end of it costs. Page: **Contracten**, every contract with
+its prices and what each term cost. Read-only.
 
 ### Meer
 
-- **Basislast:** the house's mean power between 01:00 and 05:00, last night and as the median of the
-  last 30 nights (and the same 30 nights a year earlier), with a bar per night for the last 60.
-  Nights with the car charging at home are greyed and left out: the charger counts as house use.
-- **Stekkers:** per plug, kWh today and its mean power last night, plus what was left for the rest of
-  the house that night.
-- **Status:** every source with when it last reported: the live ones from Thuis plus the
-  background ones (PVOutput and Mindergas uploads and charge-card sessions as recorded by the
-  service that sends them, the contract-price sync and the weekly summary as recorded by the job
-  that runs them (`upload_status` rows `prices` and `telegram`), daily weather means, the database's
-  scheduled jobs, the latest odometer reading), and the warnings; a failed upload or job shows its
-  error text.
-- **Uitleg:** a glossary of the terms the app uses, and links (contracts, wall view, Grafana).
+A menu: **Stekkers** (each plug now, today and per year), **Basislast** (the house's mean power between 01:00
+and 05:00, per night and per month; nights with the car charging are left out), **Zonrecords**, Contracten,
+**Status** (every source with when it last reported, and the warnings), **Uitleg** (a glossary), the wall view
+and Grafana. The dot at the top right of every screen is the status at a glance; tap it for the page.
 
-The screens switch by the address's `#hash` (`#batterij`, `#meer`); each screen's data is fetched only
+### Wall view
+
+At `/?kiosk`: always dark, large numbers, a clock, a small shift every minute against burn-in, dimmed at
+night, and a screen wake lock. Without fresh data (over 30 s) it dims, the lines stop and
+"verouderd · HH:MM" shows under the clock, so old numbers never read as live.
+
+The screens switch by the address's `#hash` (`#batterij`, `#stekkers`); each screen's data is fetched only
 while that screen is open.
 
 ## How it works
@@ -113,7 +76,7 @@ while that screen is open.
 - **No build step.** Python (Starlette, uvicorn, psycopg 3) on the server; plain HTML, CSS and
   JavaScript modules in the browser. The flow picture is SVG. `static/app.js` is the module the page
   loads (screen switch, tabs, the data stream, wall view, start); it imports `util.js` (helpers,
-  state), `home.js` (Thuis), `sheets.js` (the pop-ups), `history.js`, `screens.js` (Geld,
+  state), `home.js` (Thuis), `sheets.js` (one maker per subject, shown as a pop-up or as a page), `history.js`, `screens.js` (Geld,
   Contracten, Meer, Batterij), `detail.js` (day charts) and `touch.js` (chart values, swipe).
 - **Nothing runs for a page nobody sees.** After a minute hidden (another tab, a locked phone) the
   page closes its event stream and stops its timers, so the server stops reading (it reads only while

@@ -8,61 +8,84 @@
 
 import { $, $$, esc, setTZ, state, TZ, wallMode } from "./util.js";
 import { flowSvg, renderFreshness, renderLive, renderStatus, renderToday, renderWallFoot } from "./home.js";
-import { refreshSheet } from "./sheets.js";
+import { refreshParts, refreshSheet } from "./sheets.js";
+import { hideTip } from "./touch.js";
 import { fetchHistory, renderHistory, todayIso } from "./history.js";
 import { fetchBattery, fetchContracts, fetchMeer, fetchMoney, renderBattery, renderGlossary, renderMoney } from "./screens.js";
 
 // ---------- screens, by the address's #hash (Thuis is the default) ----------
-const SCREENS = { thuis: "Thuis", historie: "Historie", geld: "Geld", batterij: "Batterij", meer: "Meer", contracten: "Contracten" };
-const TAB_OF = { contracten: "geld" }; // screens without their own tab light up their parent's
-function currentScreen() { const h = location.hash.replace("#", ""); return SCREENS[h] ? h : "thuis"; }
+// The five tabs, and the pages under them ([title, the tab they belong to]).
+const TABS = { thuis: "Thuis", batterij: "Batterij", historie: "Historie", geld: "Geld", meer: "Meer" };
+const PAGES = {
+  rendement: ["Rendement", "batterij"], gezondheid: ["Gezondheid", "batterij"], stekkers: ["Stekkers", "meer"], basislast: ["Basislast", "meer"],
+  contracten: ["Contracten", "meer"], records: ["Zonrecords", "meer"], status: ["Status", "meer"], uitleg: ["Uitleg", "meer"],
+};
+const NAMES = { ...TABS, ...Object.fromEntries(Object.entries(PAGES).map(([k, [t]]) => [k, t])) };
+const TABS_OF_BATTERY = ["batterij", "rendement", "gezondheid"]; // the screens that read /api/battery
+function currentScreen() { const h = location.hash.replace("#", ""); return NAMES[h] ? h : "thuis"; }
+// Back returns to the screen you came from, at the height you left it. trail: the screens that led to
+// this page, oldest first; empty on a tab, and on a page opened directly (then back goes to its tab).
+let trail = [], shown = null;
+const heights = {};
 function showScreen() {
-  const name = currentScreen();
-  for (const key of Object.keys(SCREENS)) $(`#scr-${key}`).hidden = key !== name;
-  $("#page-title").textContent = SCREENS[name];
-  document.title = name === "thuis" ? "Energie" : `${SCREENS[name]} · Energie`;
+  const name = currentScreen(), back = trail.at(-1) === name;
+  if (shown && shown !== name) {
+    heights[shown] = scrollY;
+    if (TABS[name]) trail = []; else if (back) trail.pop(); else trail.push(shown);
+  }
+  const same = shown === name;
+  shown = name;
+  if ($("#sheet").open) $("#sheet").close();
+  hideTip();
+  for (const key of Object.keys(NAMES)) $(`#scr-${key}`).hidden = key !== name;
+  $("#page-title").textContent = NAMES[name];
+  $("#back").hidden = !!TABS[name];
+  document.title = name === "thuis" ? "Energie" : `${NAMES[name]} · Energie`;
+  const tab = TABS[name] ? name : [...trail].reverse().find((k) => TABS[k]) || PAGES[name][1]; // the tab you came from stays lit
   $$("[data-tabs] .tab[data-screen]").forEach((a) => {
-    const on = a.dataset.screen === (TAB_OF[name] || name);
+    const on = a.dataset.screen === tab;
     a.classList.toggle("on", on);
     if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
   startScreenData(name);
-  window.scrollTo(0, 0);
+  redraw();
+  if (!same) window.scrollTo(0, back ? heights[name] || 0 : 0);
+}
+$("#back").addEventListener("click", () => { if (trail.length) history.back(); else location.replace(`#${PAGES[currentScreen()]?.[1] || "thuis"}`); });
+// a circle that opens a screen (the battery on Thuis)
+const go = (e) => { const el = e.target.closest?.("[data-go]"); if (el) { e.preventDefault(); location.hash = el.dataset.go; } };
+document.addEventListener("click", go);
+document.addEventListener("keydown", (e) => { if (e.key === "Enter") go(e); });
+// What is known already, drawn at the right width now that the screen is visible.
+function redraw() {
+  const name = currentScreen();
+  if (name === "historie") renderHistory();
+  if (name === "geld") renderMoney();
+  if (TABS_OF_BATTERY.includes(name)) renderBattery();
+  refreshParts();
 }
 // Each screen fetches its own data on a timer, only while it is shown (and the page is visible).
-let batteryTimer = null, histTimer = null, moneyTimer = null, meerTimer = null;
-function stopScreenData() {
-  clearInterval(batteryTimer); batteryTimer = null;
-  clearInterval(histTimer); histTimer = null;
-  clearInterval(moneyTimer); moneyTimer = null;
-  clearInterval(meerTimer); meerTimer = null;
-}
+let timer = null;
+function stopScreenData() { clearInterval(timer); timer = null; }
 function startScreenData(name) {
   stopScreenData();
-  if (name === "meer" && !wallMode) {
-    renderGlossary();
-    fetchMeer();
-    meerTimer = setInterval(fetchMeer, 60000);
-  }
-  if (name === "contracten" && !wallMode) fetchContracts();
-  if (name === "geld" && !wallMode) {
-    fetchMoney();
-    moneyTimer = setInterval(fetchMoney, 60000);
-  }
-  if (name === "historie" && !wallMode) {
+  if (wallMode) return;
+  const every = (f, s = 60) => { f(); timer = setInterval(f, s * 1000); };
+  if (["meer", "stekkers", "basislast", "records", "status"].includes(name)) every(fetchMeer);
+  if (name === "uitleg") renderGlossary();
+  if (name === "contracten") fetchContracts();
+  if (name === "geld") every(fetchMoney);
+  if (TABS_OF_BATTERY.includes(name)) every(fetchBattery, Math.max(30, state.config.batteryInterval || 60));
+  if (name === "historie") {
     if (!state.hist.anchor) state.hist.anchor = todayIso();
     fetchHistory();
     // a running period changes during the day; a past one doesn't
-    histTimer = setInterval(() => { if (state.hist.data?.running || (state.hist.onToday && state.hist.anchor !== todayIso())) fetchHistory(); }, 60000);
-  }
-  if (name === "batterij" && !wallMode) {
-    fetchBattery();
-    batteryTimer = setInterval(fetchBattery, Math.max(30, state.config.batteryInterval || 60) * 1000);
+    timer = setInterval(() => { if (state.hist.data?.running || (state.hist.onToday && state.hist.anchor !== todayIso())) fetchHistory(); }, 60000);
   }
 }
 window.addEventListener("hashchange", showScreen);
 let resizeTimer = null;
-window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (state.battery) renderBattery(); if (state.hist.data) renderHistory(); if (state.money) renderMoney(); }, 200); });
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redraw, 200); });
 
 // ---------- tabs ----------
 const ICONS = {
@@ -76,7 +99,7 @@ function renderTabs() {
   const L = state.config.links;
   const tab = (key, label, href) => {
     const svg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${ICONS[key]}</svg>`;
-    if (SCREENS[key]) return `<a class="tab" data-screen="${key}" href="#${key === "thuis" ? "" : key}">${svg}<span>${label}</span></a>`;
+    if (TABS[key]) return `<a class="tab" data-screen="${key}" href="#${key === "thuis" ? "" : key}">${svg}<span>${label}</span></a>`;
     if (!href) return "";
     return `<a class="tab" href="${esc(href)}" target="_blank" rel="noopener" title="${label} in Grafana">${svg}<span>${label} <span class="ext">↗</span></span></a>`;
   };

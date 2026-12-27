@@ -1,15 +1,16 @@
-// Historie screen and the period charts in its sheets.
+// Historie screen (one chart, the row you tap decides which) and the period charts in its sheets.
 
-import { $, $$, eur, fmt, isNum, kwh, pct, SOC_GREEN, SOC_RED, state, TZ, unit, ymd } from "./util.js";
+import { $, $$, eur, fmt, isNum, kwh, pct, SOC_GREEN, SOC_RED, state, unit, ymd } from "./util.js";
 import { setV } from "./home.js";
 import { refreshSheet } from "./sheets.js";
-import { cellsChart, daysAgo, dmy, dmyTs, socChart } from "./screens.js";
+import { cellsChart, dmyTs, socChart } from "./screens.js";
 import { dash, lineLg, sq } from "./detail.js";
+import { hideTip } from "./touch.js";
 
 // ---------- Historie screen (/api/history: app_history(unit, date), rules in SQL) ----------
 export const MONTHS = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
 const DAYS = ["ma", "di", "wo", "do", "vr", "za", "zo"];
-state.hist = { unit: "month", anchor: null, onToday: true, data: null, loading: false }; // onToday: the anchor follows the date (past midnight too)
+state.hist = { measure: "sun", unit: "month", anchor: null, onToday: true, data: null, loading: false }; // onToday: the anchor follows the date (past midnight too)
 
 // Calendar date of an instant in the app's time zone, as [y, m (1-12), d].
 const isoDate = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d)); return t.toISOString().slice(0, 10); };
@@ -109,26 +110,17 @@ export function socRangeChart(h, ranges, width, opts = {}) {
 }
 
 // The charge level and, under it, the cells' power (a day) or charged/discharged kWh per slot
-// (app_history_soc, 078); also in the Batterij sheet of Historie.
-export function histSocSvg(h, width) {
+// (app_history_soc, 078).
+function histSocSvg(h, width) {
   const s = h?.soc;
   if (s?.unit === "day" && s.points?.length) return socChart(s.points, s.start, s.end, width, { axis: false }) + cellsChart(s.points, s.start, s.end, width, { strip: true });
   if (s && s.unit !== "day" && s.ranges?.length) return socRangeChart(h, s.ranges, width, { axis: false }) + kwhStrip(h, s.kwh || [], width);
   const before = s?.first && new Date(s.end) <= new Date(s.first);
   return `<p class="empty">${!s ? "—" : before ? `Geen batterijgegevens: de metingen beginnen op ${dmyTs(s.first)}.` : "Geen batterijgegevens in deze periode."}</p>`;
 }
-function renderHistSoc(h) {
-  const box = $("[data-hsoc]");
-  if (!box) return;
-  const s = h?.soc;
-  setV("h-soc-sub", s?.unit === "day" ? "per 5 minuten" : s?.unit === "year" ? "per maand" : "per dag");
-  setV("h-soc-lg1", s?.unit === "day" ? "" : "laadniveau: laagste – hoogste");
-  setV("h-soc-lg2", s?.unit === "day" ? "kW, per 5 min" : "kWh");
-  box.innerHTML = histSocSvg(h, box.clientWidth);
-}
-
 // Bars for this period, last year's same period as a grey line with dots.
 export function histChart(h, key, color, width, digits) {
+  const val = (x) => (key.endsWith("_eur") ? eur(x, 2) : `${fmt[digits].format(x)} ${key === "gas_m3" ? "m³" : "kWh"}`);
   const n = slotCount(h);
   const now = new Array(n).fill(null), ly = new Array(n).fill(null);
   for (const b of h.buckets) { const i = slotOf(h, b.t, h.start); if (i >= 0 && i < n && isNum(b[key])) now[i] = b[key]; }
@@ -148,7 +140,7 @@ export function histChart(h, key, color, width, digits) {
   const every = h.bucket === "month" ? (W < 420 ? 2 : 1) : h.bucket === "hour" ? (W < 420 ? 6 : 3) : h.unit === "week" ? 1 : W < 420 ? 7 : 5;
   const ticks = Array.from({ length: n }, (_, i) => i).filter((i) => h.unit === "month" ? (i === 0 || (i + 1) % every === 0) : i % every === 0)
     .map((i) => `<text x="${cx(i)}" y="${H - 6}" text-anchor="middle" class="ax">${slotLabel(h, i)}</text>`).join("");
-  const bars = now.map((v, i) => isNum(v) && v !== 0 ? `<rect x="${(cx(i) - bw / 2).toFixed(1)}" y="${Math.min(y(v), y(0)).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.abs(y(0) - y(v)).toFixed(1)}" rx="${Math.min(4, bw / 3).toFixed(1)}" fill="${color}"><title>${slotLabel(h, i)}: ${fmt[digits].format(v)}${isNum(ly[i]) ? ` (vorig jaar ${fmt[digits].format(ly[i])})` : ""}</title></rect>` : "").join("");
+  const bars = now.map((v, i) => isNum(v) && v !== 0 ? `<rect x="${(cx(i) - bw / 2).toFixed(1)}" y="${Math.min(y(v), y(0)).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.abs(y(0) - y(v)).toFixed(1)}" rx="${Math.min(4, bw / 3).toFixed(1)}" fill="${color}"><title>${slotLabel(h, i)}: ${val(v)}${isNum(ly[i]) ? ` (vorig jaar ${val(ly[i])})` : ""}</title></rect>` : "").join("");
   let line = "", dots = "";
   ly.forEach((v, i) => {
     if (!isNum(v)) return;
@@ -278,16 +270,20 @@ export const HIST_CHARTS = {
   }),
   hzelfv: (h) => ({
     legend: `${sq("var(--deel)", "deel van het verbruik uit eigen zon")}`,
-    svg: (w) => periodChart(h, { pct: true, fmt: pctF, bars: [{ label: "zelfvoorzienend", color: "var(--deel)",
-      get: (b) => (b.consumption_kwh > 0 ? clamp01((isNum(b.self_used_kwh) ? b.self_used_kwh : b.consumption_kwh - b.import_kwh) / b.consumption_kwh) : null) }] }, w),
+    svg: (w) => {
+      const get = (b) => (b.consumption_kwh > 0 && isNum(b.import_kwh) ? clamp01((isNum(b.self_used_kwh) ? b.self_used_kwh : b.consumption_kwh - b.import_kwh) / b.consumption_kwh) : null);
+      return periodChart(h, { pct: true, fmt: pctF, bars: [{ label: "zelfvoorzienend", color: "var(--deel)", get }] }, w);
+    },
     note: "(verbruik − afgenomen) ÷ verbruik; het verbruik komt uit het gemiddelde vermogen, afgenomen uit de teller, dus bij weinig verbruik is een uur een paar procent onzeker",
   }),
   hbenut: (h) => {
     const gmax = Math.max(0, ...(h.buckets || []).map((b) => b.generated_kwh).filter(isNum));
     return {
-      legend: `${sq("var(--deel)", "deel van de opgewekte zon zelf benut")}<span>alleen ${h.bucket === "hour" ? "uren" : h.bucket === "month" ? "maanden" : "dagen"} met noemenswaardige opwek</span>`,
-      svg: (w) => periodChart(h, { pct: true, fmt: pctF, bars: [{ label: "zelf benut", color: "var(--deel)",
-        get: (b) => (b.generated_kwh > 0.03 * gmax && b.generated_kwh > 0 ? clamp01((b.generated_kwh - b.export_kwh) / b.generated_kwh) : null) }] }, w),
+      legend: `${sq("var(--deel)", "deel van de zon")}`,
+      svg: (w) => {
+        const get = (b) => (b.generated_kwh > 0.03 * gmax && b.generated_kwh > 0 && isNum(b.export_kwh) ? clamp01((b.generated_kwh - b.export_kwh) / b.generated_kwh) : null);
+        return periodChart(h, { pct: true, fmt: pctF, bars: [{ label: "zelf benut", color: "var(--deel)", get }] }, w);
+      },
       note: "(opgewekt − teruggeleverd) ÷ opgewekt; opgewekt uit het gemiddelde vermogen, teruggeleverd uit de teller",
     };
   },
@@ -309,6 +305,7 @@ export const HIST_CHARTS = {
     svg: (w) => periodChart(h, { fmt: (x) => `${fmt[2].format(x)} m³`, bars: [{ label: "gas", color: "var(--gas)", get: (b) => b.gas_m3 }] }, w),
     note: "uit de stand van de gasmeter (elke 5 minuten, vroeger elk half uur): de stand aan het begin van het volgende uur − die aan het begin van dit uur",
   } : {
+    heading: "Gas en graaddagen",
     legend: `${sq("var(--gas)", "gas (m³, links)")}${lineLg("graaddagen (rechts)", "var(--accent)")}`,
     svg: (w) => periodChart(h, { fmt: (x) => `${fmt[1].format(x)} m³`, bars: [{ label: "gas", color: "var(--gas)", get: (b) => b.gas_m3 }],
       line: { label: "graaddagen", color: "var(--accent)", get: (b) => b.degree_days, fmt: (x) => fmt[1].format(x) } }, w),
@@ -326,7 +323,7 @@ export const HIST_CHARTS = {
 HIST_CHARTS.hopgewekt = HIST_CHARTS.cumul("generated_kwh", "var(--zon)", "kWh opgewekt");
 HIST_CHARTS.hverbruik = HIST_CHARTS.cumul("consumption_kwh", "var(--huis)", "kWh verbruikt");
 // The Auto sheet: kWh per day (per month for a year) and place, from app_history_car's buckets.
-export function carChart(h) {
+function carChart(h) {
   const c = h?.car;
   if (!c || h.bucket === "hour" || !c.buckets) return null;
   return {
@@ -337,67 +334,82 @@ export function carChart(h) {
   };
 }
 // A sheet's chart number i, drawn by sheets.js once the sheet is open.
-export const histChartBlock = (c, i) => `${c.heading && i ? `<h4 class="sub">${c.heading}</h4>` : ""}<div class="chart" data-hschart="${i}"></div><p class="legend">${c.legend}</p>`;
+export const histChartBlock = (c, i) => `${c.heading ? `<h3 class="sub">${c.heading}</h3>` : ""}<div class="chart" data-hschart="${i}"></div><p class="legend">${c.legend}</p>`;
 
-// "vorig jaar 312 kWh (+5 %)" under a total
-function vsLastYear(now, ly, fmtFn, pctPoints) {
-  if (!isNum(ly)) return "vorig jaar —";
-  let delta = "";
-  if (isNum(now)) {
-    if (pctPoints) { const p = (now - ly) * 100; delta = ` (${p >= 0 ? "+" : "−"}${fmt[0].format(Math.abs(p))} pt)`; }
-    else if (ly !== 0) { const p = (now / ly - 1) * 100; delta = ` (${p >= 0 ? "+" : "−"}${fmt[0].format(Math.abs(p))} %)`; }
-  }
-  return `vorig jaar ${fmtFn(ly)}${delta}`;
+// ---------- the screen ----------
+// Everything the chart can show, in the order of the rows. total and get read a totals object; f formats
+// it; sheet is its pop-up; chart(h, width) its picture, legend the line under it.
+const amount = (x, u) => (!isNum(x) ? "—" : `${fmt[Math.abs(x) >= 100 ? 0 : 1].format(x)} ${u}`);
+const perBucket = (key, color) => ({
+  svg: (h, w) => histChart(h, key, color, w, key === "gas_m3" || h.bucket === "hour" ? 2 : 1),
+  legend: () => `${sq(color, "deze periode")}${dash("vorig jaar")}`,
+});
+const fromSheet = (key) => ({ svg: (h, w) => HIST_CHARTS[key](h).svg(w), legend: (h) => HIST_CHARTS[key](h).legend });
+const MEASURES = [
+  { id: "sun", name: "Opgewekt", c: "--zon", key: "generated_kwh", u: "kWh", sheet: "hopgewekt", ...perBucket("generated_kwh", "var(--zon)") },
+  { id: "ben", name: "Zelf benut", c: "--deel", key: "self_consumption", u: "%", sheet: "hbenut", ...fromSheet("hbenut") },
+  { id: "use", name: "Verbruik", c: "--huis", key: "consumption_kwh", u: "kWh", sheet: "hverbruik", ...perBucket("consumption_kwh", "var(--huis)") },
+  { id: "imp", name: "Afgenomen", c: "--uit", key: "import_kwh", u: "kWh", sheet: "hnet", ...fromSheet("hnet") },
+  { id: "self", name: "Zelfvoorzienend", c: "--deel", key: "self_sufficiency", u: "%", sheet: "hzelfv", ...fromSheet("hzelfv") },
+  { id: "gas", name: "Gas", c: "--gas", key: "gas_m3", u: "m³", sheet: "hgas", ...perBucket("gas_m3", "var(--gas)") },
+  { id: "cost", name: "Kosten", c: "--accent", key: "net_eur", u: "€", sheet: "hrekening", ...perBucket("net_eur", "var(--accent)") },
+  { id: "bat", name: "Batterij geladen", more: "de batterij", c: "--bat", u: "kWh", sheet: "hbatterij", noLy: "nog geen vorig jaar",
+    total: (h) => h.battery?.charged_kwh, svg: (h, w) => histSocSvg(h, w),
+    legend: (h) => (h.soc?.ranges?.length || h.soc?.points?.length ? `${sq("var(--bat)", "laden")}${sq("var(--bat-uit)", "ontladen")}<span>${h.unit === "day" ? "kW" : "kWh"}</span>` : "") },
+  { id: "car", name: "Auto geladen", more: "de auto", c: "--huis", u: "kWh", sheet: "hauto", hidden: (h) => h.unit === "day",
+    total: (h) => (!h.car || carNoData(h.car) ? null : (h.car.places || []).reduce((a, p) => a + (p.kwh ?? 0), 0)),
+    ly: (h) => (carLy(h.car) && carHome(h.car) === "ok" ? (h.car.ly_places || []).reduce((a, p) => a + (p.kwh ?? 0), 0) : null),
+    svg: (h, w) => carChart(h)?.svg(w) ?? '<p class="empty">Geen gegevens in deze periode.</p>', legend: (h) => carChart(h)?.legend ?? "" },
+];
+const totalOf = (m, h) => (m.total ? m.total(h) : h.totals?.[m.key]) ?? null;
+const lastYearOf = (m, h) => (m.ly ? m.ly(h) : m.key ? h.ly_totals?.[m.key] : null) ?? null;
+const show = (m, x) => (m.u === "%" ? (isNum(x) ? pctF(x) : "—") : m.u === "€" ? eur(x, Math.abs(x) >= 100 ? 0 : 2) : amount(x, m.u));
+// "+5 %" (or "−3 pt" for a share) against the same days last year
+function change(m, a, b) {
+  if (!isNum(a) || !isNum(b)) return "";
+  const n = Math.round(m.u === "%" ? (a - b) * 100 : Math.abs(b) > 0.05 && b > 0 ? (a / b - 1) * 100 : NaN);
+  return Number.isNaN(n) ? "" : `${n > 0 ? "+" : n < 0 ? "−" : ""}${fmt[0].format(Math.abs(n))} ${m.u === "%" ? "pt" : "%"}`;
+}
+// The line under the value: the change, against what, and the one thing the number doesn't say by itself.
+function compareLine(m, h, a, b) {
+  const d = change(m, a, b), T = h.totals || {};
+  const against = h.running && h.unit === "day" ? "tegen heel die dag vorig jaar" : h.running ? "tegen vorig jaar tot dezelfde dag" : "tegen vorig jaar";
+  const parts = [!isNum(a) ? "geen gegevens in deze periode" : d ? `${d} ${against}` : isNum(b) ? `vorig jaar ${show(m, b)}` : m.noLy || "geen vorig jaar om mee te vergelijken"];
+  if (m.id === "imp" && isNum(T.export_kwh)) parts.push(`teruggeleverd ${amount(T.export_kwh, "kWh")}`);
+  if (m.id === "bat" && h.battery) return `ontladen ${amount(h.battery.discharged_kwh, "kWh")}`;
+  if (m.id === "car" && isNum(a) && carHome(h.car) !== "ok") return `thuisladen staat erin tot ${dmyTs(h.car.last_home)}`;
+  return parts.join(" · ");
 }
 
 export function renderHistory() {
   const h = state.hist.data;
-  $$("[data-hunit]").forEach((b) => { const on = b.dataset.hunit === state.hist.unit; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
-  $("#hist-label").textContent = h ? histLabel(h) : "—";
-  const today = todayIso();
-  $("#hist-next").disabled = !h || histShift(h, 1) > today;
+  $$("[data-hunit]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.hunit === state.hist.unit));
+  $("#hist-label").textContent = h ? histLabel(h) : "Laden…";
+  $("#hist-next").disabled = !h || histShift(h, 1) > todayIso();
   $("#hist-prev").disabled = !h || (h.first_day && new Date(h.start) <= new Date(h.first_day));
-  $("#hist-note").textContent = !h ? "" : !h.running ? "" : h.unit === "day" ? "vandaag tot nu; vorig jaar de hele dag" : "tot nu; vorig jaar tot dezelfde dag";
-  const T = h?.totals || {}, Y = h?.ly_totals || {};
-  const kd = h?.unit === "day" ? 1 : 0, gd = h?.unit === "day" ? 2 : 0; // a single day: decimals
-  const k = (x) => `${fmt[kd].format(x)} kWh`, e = (x) => eur(x, gd), p = (x) => (isNum(x) ? `${fmt[0].format(x * 100)} %` : "—");
-  setV("h-opgewekt", kwh(T.generated_kwh, kd)); setV("h-opgewekt-ly", vsLastYear(T.generated_kwh, Y.generated_kwh, k));
-  setV("h-verbruik", kwh(T.consumption_kwh, kd)); setV("h-verbruik-ly", vsLastYear(T.consumption_kwh, Y.consumption_kwh, k));
-  setV("h-zelfv", pct(T.self_sufficiency)); setV("h-zelfv-ly", vsLastYear(T.self_sufficiency, Y.self_sufficiency, p, true));
-  setV("h-benut", pct(T.self_consumption)); setV("h-benut-ly", vsLastYear(T.self_consumption, Y.self_consumption, p, true));
-  setV("h-net", isNum(T.import_kwh) ? `${fmt[kd].format(T.import_kwh)}<small>· ${fmt[kd].format(T.export_kwh)} kWh</small>` : "—");
-  setV("h-net-ly", isNum(Y.import_kwh) ? `vorig jaar ${fmt[kd].format(Y.import_kwh)} · ${fmt[kd].format(Y.export_kwh)} kWh` : "vorig jaar —");
-  setV("h-rekening", isNum(T.net_eur) ? eur(T.net_eur, gd) : "—"); setV("h-rekening-ly", vsLastYear(T.net_eur, Y.net_eur, e));
-  setV("h-gas", isNum(T.gas_m3) ? unit(fmt[gd].format(T.gas_m3), "m³") : "—"); setV("h-gas-ly", vsLastYear(T.gas_m3, Y.gas_m3, (x) => `${fmt[gd].format(x)} m³`));
-  // KNMI publishes a day or two late: last year counts the same days as this period (SQL 059), and
-  // the line says over how many
-  const ddPart = isNum(T.degree_days_n) && isNum(T.days) && T.degree_days_n < T.days && h?.unit !== "day" ? ` · ${T.degree_days_n} van ${T.days} dagen` : "";
-  setV("h-graad", isNum(T.degree_days) ? fmt[kd].format(T.degree_days) : "—"); setV("h-graad-ly", vsLastYear(T.degree_days, Y.degree_days, (x) => fmt[kd].format(x)) + ddPart);
-  setV("h-gpg", isNum(T.gas_per_degree_day) ? unit(fmt[2].format(T.gas_per_degree_day), "m³") : "—");
-  setV("h-gpg-ly", vsLastYear(T.gas_per_degree_day, Y.gas_per_degree_day, (x) => `${fmt[2].format(x)} m³`));
-  const dg = h?.bucket === "hour" ? 2 : 1;
-  for (const [sel, key, color, digits] of [["[data-hchart=opgewekt]", "generated_kwh", "var(--zon)", dg], ["[data-hchart=verbruik]", "consumption_kwh", "var(--huis)", dg]]) {
-    const box = $(sel);
-    if (box) box.innerHTML = h ? histChart(h, key, color, box.clientWidth, digits) : "";
-  }
-  renderHistSoc(h);
-  renderHistBattery(h);
-  renderHistCar(h);
-  const a = $("[data-hlink]");
-  if (a) {
-    // a day opens Grafana's Dag dashboard, longer periods Periode
-    const base = h?.unit === "day" ? state.config.links.day : state.config.links.period;
-    a.hidden = !base || !h;
-    if (base && h) {
-      const u = new URL(base, location.href); // the configured link may carry its own range: replace it
-      u.searchParams.set("from", String(new Date(h.start).getTime()));
-      u.searchParams.set("to", String(Math.min(new Date(h.end).getTime(), Date.now())));
-      a.href = u.toString(); a.target = "_blank"; a.rel = "noopener";
-    }
+  if (!h) return;
+  const shown = MEASURES.filter((m) => !m.hidden?.(h));
+  const cur = shown.find((m) => m.id === state.hist.measure) || shown[0]; // a day has no car: show the sun, keep the choice
+  const a = totalOf(cur, h), b = lastYearOf(cur, h);
+  setV("h-name", cur.name);
+  setV("h-val", show(cur, a).replace(/^([\d.,]+) (.+)$/, "$1<small>$2</small>"));
+  setV("h-cmp", compareLine(cur, h, a, b));
+  setV("h-more", `Meer over ${cur.more || cur.name.toLowerCase()}`);
+  $("#hist-more").dataset.sheet = cur.sheet;
+  const box = $("[data-hchart]"), hourCost = cur.id === "cost" && h.bucket === "hour";
+  box.innerHTML = hourCost ? '<p class="empty">Kosten zijn er per dag, niet per uur.</p>' : cur.svg(h, box.clientWidth);
+  setV("h-legend", hourCost ? "" : cur.legend(h));
+  // a day that isn't over has only last year's whole day to compare with: the line under the big value says so, a bare % can't
+  const partDay = h.running && h.unit === "day";
+  const rows = $("[data-hrows]"), html = shown.map((m) => `<button type="button" class="row" data-hm="${m.id}" aria-pressed="${m === cur}" style="--c:var(${m.c})"><i class="dot"></i><span class="l">${m.name}</span><b>${show(m, totalOf(m, h))}</b>${partDay ? "" : `<span class="d">${change(m, totalOf(m, h), lastYearOf(m, h))}</span>`}</button>`).join("");
+  if (rows.shownHtml !== html) {
+    const focus = rows.contains(document.activeElement) ? document.activeElement.dataset.hm : null;
+    rows.innerHTML = html; rows.shownHtml = html;
+    if (focus) $(`[data-hm="${focus}"]`, rows)?.focus({ preventScroll: true });
   }
 }
 
-// The Auto card for the selected week, month or year (hidden for a day: sessions run across midnight).
+// The car (not for a day: sessions run across midnight).
 // Last year counts only when it lies after the first session; before that "—", not 0 kWh.
 export const carLy = (c) => !!c && !!c.first && new Date(c.ly_compare_end) > new Date(c.first);
 // "none": the period starts after the newest imported home session; "part": it runs past it.
@@ -415,83 +427,6 @@ export function histBatteryDays(h) {
   if (!b) return 0;
   const from = Math.max(new Date(h.start).getTime(), new Date(b.first_time).getTime()), to = Math.min(new Date(h.end).getTime(), Date.now());
   return Math.max(0, (to - from) / 86400000);
-}
-function renderHistBattery(h) {
-  const card = $("[data-hbat]");
-  if (!card) return;
-  const b = h?.battery;
-  card.hidden = !b || !isNum(b.charged_kwh);
-  if (card.hidden) return;
-  const d = h.unit === "day" ? 2 : 1, days = histBatteryDays(h), multi = h.unit !== "day" && days >= 1.5;
-  const perDay = (x) => (multi && isNum(x) ? `${fmt[2].format(x / days)} kWh per dag` : "");
-  setV("hb-gel", `${fmt[d].format(b.charged_kwh)}<small>· ${fmt[d].format(b.discharged_kwh)} kWh</small>`);
-  setV("hb-gel-sub", isNum(b.socket_kwh) && b.socket_kwh >= 0.05 ? `waarvan ${fmt[d].format(b.socket_kwh)} kWh uit het stopcontact` : "de cellen in · uit");
-  setV("hb-huis", kwh(b.ac_out_kwh, d));
-  // the device's AC output: sun passing straight through and the cells together, so it can exceed "ontladen"
-  setV("hb-huis-sub", ["zon en cellen samen", perDay(b.ac_out_kwh)].filter(Boolean).join(" · "));
-  setV("hb-verlies", kwh(b.loss_kwh, d));
-  const inKwh = (b.pv_kwh ?? 0) + (b.socket_kwh ?? 0);
-  setV("hb-verlies-sub", isNum(b.loss_kwh) && inKwh >= 0.5 ? `${fmt[0].format((b.loss_kwh / inKwh) * 100)}% van wat erin ging` : "");
-  setV("hb-cycli", isNum(b.rated_kwh) && b.rated_kwh > 0 ? fmt[h.unit === "day" ? 2 : 1].format(b.charged_kwh / b.rated_kwh) : "—");
-  setV("hb-cycli-sub", isNum(b.rated_kwh) ? `geladen ÷ ${fmt[1].format(b.rated_kwh)} kWh capaciteit` : "");
-  const note = $("[data-hbnote]");
-  const partial = b.first_time && new Date(b.first_time) > new Date(h.start);
-  note.hidden = !partial;
-  if (partial) note.textContent = `Vanaf ${dmyTs(b.first_time)}: toen kwam de batterij.`;
-}
-function renderHistCar(h) {
-  const card = $("[data-hauto]");
-  if (!card) return;
-  card.hidden = !h || h.unit === "day";
-  const c = h?.car;
-  if (card.hidden) return;
-  const by = (list) => Object.fromEntries((list || []).map((p) => [p.kind, p]));
-  const none = !c || !!carNoData(c);
-  const now = by(c?.places), ly = carLy(c) ? by(c.ly_places) : null;
-  const k0 = (x) => `${fmt[0].format(x)} kWh`;
-  const kwhOf = (p) => (none ? "—" : kwh(p ? p.kwh : 0, 0));
-  const lyKwh = (kind) => (ly ? vsLastYear(now[kind]?.kwh ?? 0, ly[kind]?.kwh ?? 0, k0) : "vorig jaar —");
-  // Home sessions arrive in batches (the charger's export). A period that starts after the newest one
-  // has no home figures yet ("—", not 0); one that runs past it is incomplete, so no change against
-  // last year, only "tot <date>" and last year's figure.
-  const lastHome = c?.last_home ? new Date(c.last_home) : null;
-  const homeNone = !none && carHome(c) === "none", homePart = !none && carHome(c) === "part";
-  const upTo = lastHome ? `tot ${lastHome.toLocaleDateString("nl-NL", { day: "numeric", month: "short", timeZone: TZ })}` : "";
-  const plainLy = (x, f) => (ly ? `vorig jaar ${f(x ?? 0)}` : "vorig jaar —");
-  setV("ha-home", none || homeNone ? "—" : kwh(now.home ? now.home.kwh : 0, 0));
-  setV("ha-home-sub", none ? carNoData(c) : homeNone ? `nog niet binnen · ${plainLy(ly?.home?.kwh, k0)}`
-    : `${now.home && isNum(now.home.solar_kwh) && now.home.kwh ? `${fmt[0].format((now.home.solar_kwh / now.home.kwh) * 100)} % eigen zon · ` : ""}${homePart ? `${upTo} · ${plainLy(ly?.home?.kwh, k0)}` : lyKwh("home")}`);
-  setV("ha-net", none || homeNone ? "—" : eur(c.net_eur ?? 0, 0));
-  setV("ha-net-sub", none ? "" : `${homeNone ? "nog niet binnen · " : homePart ? `${upTo} · ` : ""}${plainLy(c.ly_net_eur, (x) => eur(x, 0))}`);
-  setV("ha-work", kwhOf(now.work));
-  setV("ha-work-sub", none ? "" : `${now.work ? `${eur(now.work.billed_eur, 0)} laadpas · ` : ""}${lyKwh("work")}`);
-  setV("ha-public", kwhOf(now.public));
-  setV("ha-public-sub", none ? "" : `${now.public ? `${eur(now.public.billed_eur, 0)} laadpas · ` : ""}${lyKwh("public")}`);
-
-  // Home sessions arrive in batches: say so when the period reaches past the newest one.
-  const lag = $("[data-hacar]");
-  if (lag) {
-    const behind = homeNone || homePart;
-    lag.hidden = !behind;
-    lag.textContent = behind ? `Thuisladen staat erin tot ${dmyTs(c.last_home)}: de laadpaal-export komt in pakketjes binnen.` : "";
-  }
-  const note = $("[data-mreading]");
-  const n = daysAgo(c?.reading_day);
-  if (note) {
-    note.hidden = !(isNum(n) && n > 90);
-    note.textContent = note.hidden ? "" : `De laatste kilometerstand is van ${dmy(c.reading_day)}; tijd voor een nieuwe stand uit de auto-app.`;
-  }
-  const a = $("[data-hacarlink]");
-  if (a) {
-    const base = state.config.links.car;
-    a.hidden = !base;
-    if (base) {
-      const u = new URL(base, location.href);
-      u.searchParams.set("from", String(new Date(h.start).getTime()));
-      u.searchParams.set("to", String(Math.min(new Date(h.end).getTime(), Date.now())));
-      a.href = u.toString(); a.target = "_blank"; a.rel = "noopener";
-    }
-  }
 }
 
 let histSeq = 0;
@@ -523,6 +458,14 @@ function histGo(anchor) { state.hist.anchor = anchor; state.hist.onToday = ancho
 document.addEventListener("click", (e) => {
   const u = e.target.closest("[data-hunit]");
   if (u) { state.hist.unit = u.dataset.hunit; state.hist.anchor = todayIso(); state.hist.onToday = true; fetchHistory(); return; }
+  const m = e.target.closest("[data-hm]");
+  if (m) {
+    state.hist.measure = m.dataset.hm; hideTip(); renderHistory();
+    // on a phone the rows can be below the chart they change: bring it back into view
+    const card = $("#hist-card");
+    if (card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    return;
+  }
   if (e.target.closest("#hist-prev") && state.hist.data) histGo(histShift(state.hist.data, -1));
   if (e.target.closest("#hist-next") && state.hist.data) histGo(histShift(state.hist.data, 1));
 });

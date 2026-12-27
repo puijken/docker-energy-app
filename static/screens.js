@@ -1,39 +1,36 @@
-// Geld, Contracten, Meer and Batterij screens.
+// Geld, Contracten, Meer and Batterij screens; the pages under them are drawn by sheets.js.
 
-import { $, ago, esc, eur, fmt, hm, isNum, kwh, num, plain, power, SOC_GREEN, SOC_RED, socColor, state, todayData, TZ, viaBattery,
+import { $, $$, ago, esc, eur, fmt, hm, isNum, kwh, plain, power, SOC_GREEN, SOC_RED, socColor, state, TZ, viaBattery,
   unit } from "./util.js";
-import { plugLabel, secondsBetween, setV, sources, warnings } from "./home.js";
+import { secondsBetween, setV, warnings } from "./home.js";
 import { refreshSheet } from "./sheets.js";
+import { hideTip } from "./touch.js";
 import { histChart, kwhStrip, MONTHS, socRangeChart, todayIso } from "./history.js";
 
 // ---------- Geld screen (/api/money: app_money(); the per-month chart reuses /api/history?unit=year) ----------
 state.money = null; state.moneyYear = null;
 
 export const eur0 = (x) => eur(x, 0);
-const billSub = (b) => (b && isNum(b.net_eur) ? `stroom ${fmt[0].format((b.import_eur ?? 0) - (b.export_eur ?? 0) + (b.feedin_cost_eur ?? 0))} · gas ${fmt[0].format(b.gas_eur ?? 0)} · vast ${fmt[0].format(b.fixed_eur ?? 0)}` : "");
-
 export function renderMoney() {
   const m = state.money, sv = m?.savings, b27 = m?.bill_2027;
   setV("g-maand", m?.bill_month ? eur(m.bill_month.net_eur) : "—");
-  setV("g-maand-sub", billSub(m?.bill_month));
   setV("g-jaar", m?.bill_year ? eur0(m.bill_year.net_eur) : "—");
-  setV("g-jaar-sub", billSub(m?.bill_year));
 
   const filled = !!sv?.filled_at;
   setV("g-bv", sv && isNum(sv.today_eur) ? `≈ ${eur(sv.today_eur)}` : "—");
   setV("g-bm", sv && isNum(sv.month_eur) ? `≈ ${eur(sv.month_eur)}` : "—");
   setV("g-bt", sv && isNum(sv.total_eur) ? `≈ ${eur(sv.total_eur)}` : "—");
-  setV("g-bt-sub", sv?.since ? `sinds ${new Date(sv.since).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric", timeZone: TZ })}` : "");
   const note = $("[data-gnote]");
   if (note) note.hidden = !m || filled;
   const price = state.config.batteryPriceEur;
   const pb = $("[data-payback]");
   if (pb) {
     pb.hidden = !price;
+    setV("g-pb", sv?.since ? `sinds ${dmyTs(sv.since)}` : "");
     if (price) {
-      const got = sv && isNum(sv.total_eur) ? Math.max(0, sv.total_eur) : 0;
+      const known = sv && isNum(sv.total_eur), got = known ? Math.max(0, sv.total_eur) : 0;
       $("[data-pbar]").style.width = `${Math.min(100, (got / price) * 100)}%`;
-      setV("g-pb", `≈ ${eur0(got)} van ${eur0(price)} terugverdiend (${fmt[1].format((got / price) * 100)} %)`);
+      setV("g-pb", known ? `${fmt[1].format((got / price) * 100)} % van ${eur0(price)} terugverdiend` : "");
     }
   }
 
@@ -44,22 +41,10 @@ export function renderMoney() {
   document.querySelectorAll("[data-g27card]").forEach((n) => { n.hidden = ended; });
   document.querySelectorAll("[data-gsalcard]").forEach((n) => { n.hidden = !ended; });
   const sdiff = bs && isNum(bs.real_eur) && isNum(bs.salderen_eur) ? bs.real_eur - bs.salderen_eur : null;
-  setV("gs-real", bs ? eur0(bs.real_eur) : "—");
-  setV("gs-sal", bs && isNum(bs.salderen_eur) ? `≈ ${eur0(bs.salderen_eur)}` : "—");
-  setV("gs-diff", isNum(sdiff) ? `einde salderen ${sdiff >= 0 ? "kost" : "scheelt"} ${eur0(Math.abs(sdiff))}` : "");
-  setV("g-27real", b27 ? eur0(b27.real_eur) : "—");
+  setV("gs-diff", isNum(sdiff) ? `${sdiff >= 0 ? "+" : "−"}${eur0(Math.abs(sdiff))}` : "—");
+  setV("gs-sub", isNum(sdiff) ? `zoveel ${sdiff >= 0 ? "kost" : "scheelt"} het dit jaar tot nu` : "");
   setV("g-27", b27 ? `≈ ${eur0(b27.net_eur)}` : "—");
-  setV("g-27diff", b27 && isNum(b27.net_eur) ? `${b27.net_eur >= b27.real_eur ? "+" : "−"}${eur0(Math.abs(b27.net_eur - b27.real_eur))} onder de regels van 2027` : "");
-  const tbl = $("[data-g27]");
-  if (tbl) {
-    const y = m?.bill_year;
-    tbl.innerHTML = b27 && y ? [
-      ["Stroom afname", y.import_eur, b27.import_eur],
-      ["Teruglevering", -(y.export_eur ?? 0), -(b27.export_eur ?? 0)],
-      ["Gas", y.gas_eur, b27.gas_eur],
-      ["Vaste kosten", y.fixed_eur, b27.fixed_eur],
-    ].map(([l, a, c]) => `<tr><th scope="row">${l}</th><td>${eur0(a)}</td><td>≈ ${eur0(c)}</td></tr>`).join("") : "";
-  }
+  setV("g-27diff", b27 && isNum(b27.net_eur) ? `${eur0(Math.abs(b27.net_eur - b27.real_eur))} ${b27.net_eur >= b27.real_eur ? "meer" : "minder"} dan nu` : "");
 
   const box = $("[data-gchart]");
   const h = state.moneyYear;
@@ -79,7 +64,6 @@ state.contracts = null;
 export const dmy = (d) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "—");
 export const dmyTs = (iso) => (iso ? new Date(iso).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric", timeZone: TZ }) : "—");
 export const price = (x, d = 4) => (isNum(x) ? `€ ${fmt[d].format(x)}` : "—");
-const KIND = { "stroom en gas": "stroom en gas", stroom: "alleen stroom", gas: "alleen gas" };
 
 export function contractPrices(c) {
   const parts = [];
@@ -92,21 +76,16 @@ export function contractPrices(c) {
   return parts.join(" · ");
 }
 
+const CHEV = '<svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg>';
 function renderContracts() {
   const list = state.contracts?.contracts || [];
-  const row = (c) => {
-    const term = `${dmy(c.start)} – ${dmy(c.end)}`;
-    const chip = c.status === "lopend" ? '<span class="chip on">lopend</span>' : c.status === "komend" ? '<span class="chip">komend</span>' : "";
-    const total = isNum(c.net_eur) ? eur(c.net_eur, 0) : "—";
-    const sub = c.days ? `${c.days} dagen${c.status === "lopend" ? " tot nu" : ""} · ${eur(c.net_eur / c.days)}/dag` : c.status === "komend" ? "nog niet begonnen" : "geen meetgegevens";
-    return `<button type="button" class="crow" data-sheet="contract" data-cid="${c.id}">
-      <span class="cmain"><b>${esc(c.name)} ${chip}</b><small>${term} · ${KIND[c.kind] || c.kind}${isNum(c.discount_eur) ? ` · korting ${eur(c.discount_eur, 0)}` : ""}</small><small>${contractPrices(c)}</small></span>
-      <span class="ctot"><b>${total}</b><small>${sub}</small></span></button>`;
-  };
+  const row = (c) => `<button type="button" class="row" data-sheet="contract" data-cid="${c.id}"><span class="l">${esc(c.name)}${c.status === "lopend" ? ' <span class="chip">lopend</span>' : ""}<small>${
+    c.status === "komend" ? `begint ${dmy(c.start)}` : `${dmy(c.start)} – ${dmy(c.end)}`}</small></span><b>${isNum(c.net_eur) ? eur(c.net_eur, 0) : "—"}</b>${CHEV}</button>`;
   const now = list.filter((c) => c.status !== "afgelopen"), past = list.filter((c) => c.status === "afgelopen");
+  const none = `<p class="note">${state.contracts ? "Geen contracten." : "Contracten konden niet geladen worden."}</p>`;
   const a = $('[data-clist="now"]'), b = $('[data-clist="past"]');
-  if (a) a.innerHTML = now.length ? now.map(row).join("") : '<p class="empty">—</p>';
-  if (b) b.innerHTML = past.length ? past.map(row).join("") : '<p class="empty">—</p>';
+  if (a) a.innerHTML = now.length ? now.map(row).join("") : none;
+  if (b) b.innerHTML = past.length ? past.map(row).join("") : none;
 }
 
 export let contractKey = null;
@@ -125,7 +104,7 @@ state.meer = null;
 export const watt = (x) => (isNum(x) ? unit(fmt[0].format(x), "W") : "—");
 // whole calendar days between a date (YYYY-MM-DD) and today in the app's time zone (it anchored at
 // 12:00 UTC before, one day too low in the morning)
-export const daysAgo = (d) => (d ? Math.round((Date.parse(todayIso()) - Date.parse(d)) / 86400000) : null);
+const daysAgo = (d) => (d ? Math.round((Date.parse(todayIso()) - Date.parse(d)) / 86400000) : null);
 const nowIso = () => new Date().toISOString();
 
 // upload_status.detail is English (energy-monitor is a public image; the jobs print their own log
@@ -144,7 +123,7 @@ function uploadDetail(t) {
   return t;
 }
 // Sources that report in the background, next to the live ones of sources(): when each last delivered.
-function backgroundSources() {
+export function backgroundSources() {
   const s = state.meer?.status;
   if (!s) return [];
   // Uploads energy-monitor records after every attempt, and the price sync and weekly Telegram of the
@@ -178,7 +157,7 @@ function backgroundSources() {
   return out;
 }
 
-function backgroundWarnings() {
+export function backgroundWarnings() {
   const out = [];
   for (const x of backgroundSources()) {
     if (x.ok !== false) continue;
@@ -190,19 +169,7 @@ function backgroundWarnings() {
   return out;
 }
 
-export function renderMeerStatus() {
-  const box = $("[data-msrc]");
-  if (!box) return;
-  const list = [...sources(), ...backgroundSources()];
-  box.innerHTML = list.map((s) => `<dt>${esc(s.name)}</dt><dd><span class="dot" style="background:var(${s.ok === null ? "--ref" : s.ok ? "--ok" : "--warn"})"></span>${esc(s.text)}</dd>`).join("");
-  const w = [...warnings(), ...backgroundWarnings()];
-  const ul = $("[data-mwarn]");
-  ul.hidden = !w.length;
-  ul.innerHTML = w.map((x) => `<li>${esc(x.text)}</li>`).join("");
-  setV("m-stat-sum", !state.live ? "" : w.length ? `${w.length} ${w.length === 1 ? "melding" : "meldingen"}` : "alles werkt");
-}
-
-function nightChart(nights, median, width) {
+export function nightChart(nights, median, width) {
   const W = Math.max(300, Math.round(width || 600)), H = Math.round(Math.min(200, Math.max(140, W * 0.3)));
   const L = 44, R = 6, T = 10, B = 24, n = Math.max(nights.length, 1);
   const max = Math.max(100, ...nights.map((x) => x.w).filter(isNum));
@@ -251,50 +218,11 @@ export function monthChart(months, median, width) {
 }
 
 function renderMeer() {
-  const m = state.meer, u = m?.usage;
-  setV("m-last", u?.last ? watt(u.last.w) : "—");
-  setV("m-last-sub", u?.last ? `nacht naar ${dmy(u.last.night)}${u.last.car ? " · auto laadde thuis" : ""}` : "");
-  setV("m-med", u && isNum(u.median_30) ? watt(u.median_30) : "—");
-  setV("m-med-sub", u && isNum(u.median_30) ? `mediaan van ${u.n_30} nachten${isNum(u.ly_median_30) ? ` · vorig jaar ${fmt[0].format(u.ly_median_30)} W` : ""}` : "");
-  setV("m-year", u && isNum(u.median_365) ? watt(u.median_365) : "—");
-  setV("m-year-sub", u && isNum(u.median_365) ? `≈ ${yearKwh(u.median_365)} per jaar${isNum(u.prev_median_365) ? ` · 12 maanden daarvoor ${fmt[0].format(u.prev_median_365)} W` : ""}` : "nog geen jaar aan nachten");
-  const box = $("[data-mchart]");
-  if (box) box.innerHTML = u?.nights?.length ? nightChart(u.nights, u.median_30, box.clientWidth) : "";
-
-  const tb = $("[data-mplugs]");
-  if (tb) {
-    const plugs = u?.plugs || [];
-    const nightSum = plugs.reduce((a, p) => a + (isNum(p.night_w) ? p.night_w : 0), 0);
-    const rest = u?.last && !u.last.car && plugs.some((p) => isNum(p.night_w)) ? u.last.w - nightSum : null;
-    tb.innerHTML = plugs.length ? plugs.map((p) => `<tr><th scope="row">${esc(plugLabel(p.name))}</th><td>${plain(kwh(p.today_kwh, 2))}</td><td>${plain(watt(p.night_w))}</td></tr>`).join("")
-      + (isNum(rest) ? `<tr class="rest"><th scope="row">Rest van het huis</th><td></td><td>${plain(watt(rest))}</td></tr>` : "")
-      : '<tr><td colspan="3" class="empty">geen stekkers gezien</td></tr>';
-  }
-
-  // 076: plug_period over the last 30 completed days (Grafana's Per stekker) and solar_records
-  const t30 = $("[data-mplugs30]");
-  if (t30) {
-    const ps = m?.plugs_30d || [];
-    const sum = (k) => ps.reduce((a, p) => a + (isNum(p[k]) ? p[k] : 0), 0);
-    t30.innerHTML = ps.length ? ps.map((p) => `<tr><th scope="row">${esc(plugLabel(p.name))}${p.days < 30 ? ` <small>(${p.days} d)</small>` : ""}</th><td>${plain(kwh(p.kwh))}</td><td>${plain(kwh(p.per_day_kwh, 2))}</td><td>${eur0(p.per_year_eur)}</td></tr>`).join("")
-      + `<tr class="sum"><th scope="row">Samen</th><td>${plain(kwh(sum("kwh")))}</td><td>${plain(kwh(sum("per_day_kwh"), 2))}</td><td>${eur0(sum("per_year_eur"))}</td></tr>`
-      : '<tr><td colspan="4" class="empty">nog geen volle dagen</td></tr>';
-  }
-  const r = m?.records, yr = new Date().getFullYear();
-  const monthYear = (d) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("nl-NL", { month: "long", year: "numeric", timeZone: "UTC" }) : "");
-  setV("m-rec-since", r?.since ? `sinds ${dmyTs(r.since)}` : "");
-  setV("m-rec-day", r?.all?.best_day ? kwh(r.all.best_day_kwh) : "—");
-  setV("m-rec-day-sub", r?.all?.best_day ? dmy(r.all.best_day) : "");
-  setV("m-rec-month", r?.all?.best_month ? kwh(r.all.best_month_kwh, 0) : "—");
-  setV("m-rec-month-sub", r?.all?.best_month ? monthYear(r.all.best_month) : "");
-  setV("m-rec-yday-l", `Beste dag ${yr}`);
-  setV("m-rec-yday", r?.year?.best_day ? kwh(r.year.best_day_kwh) : "—");
-  setV("m-rec-yday-sub", r?.year?.best_day ? dmy(r.year.best_day) : "");
-  setV("m-rec-avg-l", `Gemiddelde dag ${yr}`);
-  setV("m-rec-avg", r?.year && isNum(r.year.avg_day_kwh) ? kwh(r.year.avg_day_kwh) : "—");
-  setV("m-rec-avg-sub", r?.all && isNum(r.all.avg_day_kwh) ? `alle jaren ${num(r.all.avg_day_kwh)} kWh` : "");
-
-  renderMeerStatus();
+  const m = state.meer;
+  setV("m-med", watt(m?.usage?.median_30));
+  setV("m-rec-day", kwh(m?.records?.all?.best_day_kwh));
+  const w = [...warnings(), ...backgroundWarnings()].length;
+  setV("m-stat-sum", !state.live ? "" : w ? `${w} ${w === 1 ? "melding" : "meldingen"}` : "alles werkt");
 }
 
 const GLOSSARY = [
@@ -316,15 +244,6 @@ const GLOSSARY = [
 export function renderGlossary() {
   const box = $("[data-mgloss]");
   if (box && !box.childElementCount) box.innerHTML = GLOSSARY.map(([t, d]) => `<details><summary>${esc(t)}</summary><p>${esc(d)}</p></details>`).join("");
-  const ul = $("[data-mlinks]");
-  if (ul) {
-    const L = state.config.links;
-    ul.innerHTML = [
-      '<li><a href="#contracten">Energiecontracten</a></li>',
-      '<li><a href="?kiosk">Wandweergave</a></li>',
-      ...[["plugs", "Stekkers"], ["car", "Auto"], ["tech", "Techniek"]].filter(([k]) => L[k]).map(([k, t]) => `<li><a href="${esc(L[k])}" target="_blank" rel="noopener">${t} in Grafana ↗</a></li>`),
-    ].join("");
-  }
 }
 
 export async function fetchMeer() {
@@ -339,12 +258,12 @@ export async function fetchMeer() {
 // Fetched only while the screen is open, every batteryInterval seconds; live values (charge level,
 // power, temperature) come from the same stream as Thuis.
 const EFF_PATHS = [
-  ["solar", "Zon → batterij + huis", "var(--zon)"],
-  ["battery", "Batterij → huis", "var(--bat)"],
-  ["socket", "Stopcontact → batterij", "var(--uit)"],
+  ["solar", "In", "Zon naar batterij en huis", "var(--zon)"],
+  ["battery", "Uit", "Batterij naar huis", "var(--bat)"],
+  ["socket", "Stopcontact", "Stopcontact naar batterij", "var(--uit)"],
   // battery idle (full or at its reserve): AC output ÷ the strings' V × A (079), not ÷ the PV register,
   // which in standby equals the AC output
-  ["direct", "Zon → huis", "var(--huis)"],
+  ["direct", "Direct", "Zon meteen naar huis", "var(--huis)"],
 ];
 
 // Charge level over today as an SVG line: 00:00 – 24:00 on x (23 or 25 hours on a clock change
@@ -458,27 +377,18 @@ export function cellsChart(rows, dayStart, dayEnd, width, opts = {}) {
   </svg>`;
 }
 
+// Rendement per power band, one path at a time (the switch above it).
+state.effPath = "battery";
 function renderEfficiency(rows) {
   const box = $("[data-eff]");
   if (!box) return;
   const used = EFF_PATHS.filter(([k]) => (rows || []).some((r) => isNum(r[k])));
-  const bands = (rows || []).filter((r) => used.some(([k]) => isNum(r[k])));
-  if (!bands.length) { box.innerHTML = '<p class="empty">—: nog te weinig metingen (een vermogensband telt vanaf 5 minuten).</p>'; return; }
-  // each path's average over all bands (battery_path_efficiency, 076) next to its name
-  const sm = state.battery?.summary;
-  const avg = (k) => (isNum(sm?.[`eff_${k}_30d`]) ? ` · ${fmt[0].format(sm[`eff_${k}_30d`] * 100)}%` : "");
-  // what reaches the house of the sun's energy: straight away, or stored first (sheet rendement)
-  const dir = sm?.eff_direct_30d, via = viaBattery(sm);
-  const cmpRow = (label, v, c, pre) => `<span class="eff-cmp-r"><span>${label}</span><b>${isNum(v) ? pre + fmt[0].format(v * 100) + "%" : "—"}</b></span>`
-    + (isNum(v) ? `<span class="eff-cmp-bar"><span style="--c:${c};width:${Math.max(0, Math.min(100, v * 100)).toFixed(1)}%"></span></span>` : "");
-  const cmp = isNum(dir) || isNum(via) ? `<button type="button" class="eff-cmp" data-sheet="rendement"><span class="eff-cmp-h">Van de zon komt in huis</span>${
-    cmpRow("meteen: zon → huis", dir, "var(--huis)", "")}${cmpRow("eerst opgeslagen: zon → batterij → huis", via, "var(--bat)", "≈ ")}</button>` : "";
-  const legend = `<p class="legend">${used.map(([k, label, c]) => `<span><i class="sq" style="--c:${c}"></i>${label}${avg(k)}</span>`).join("")}</p>`;
-  const body = bands.map((r) => `<button type="button" class="eff-row" data-sheet="rendement"><span class="eff-l">${esc(r.label)}</span><span class="eff-bars">${
-    used.map(([k, label, c]) => isNum(r[k])
-      ? `<span class="eff-bar" title="${label}"><span style="--c:${c};width:${Math.max(0, Math.min(100, r[k] * 100)).toFixed(1)}%"></span><b>${fmt[0].format(r[k] * 100)}%</b></span>`
-      : "").join("")}</span></button>`).join("");
-  box.innerHTML = cmp + legend + body;
+  if (!used.length) { box.innerHTML = `<p class="note">${rows ? "Nog te weinig metingen: een vermogensband telt vanaf 5 minuten." : "—"}</p>`; box.shownHtml = null; return; }
+  const [key, , label, c] = used.find(([k]) => k === state.effPath) || used[0], avg = state.battery?.summary?.[`eff_${key}_30d`];
+  const html = `<div class="seg" role="group" aria-label="Richting">${used.map(([k, short]) => `<button type="button" data-eseg="${k}" aria-pressed="${k === key}">${short}</button>`).join("")}</div>
+    <p class="cmp">${label}${isNum(avg) ? `, gemiddeld ${fmt[0].format(avg * 100)} %` : ""} in 30 dagen</p>
+    <div class="hbars">${rows.filter((r) => isNum(r[key])).map((r) => `<span>${esc(r.label)}</span><i style="--c:${c};width:${Math.max(0, Math.min(100, r[key] * 100)).toFixed(1)}%"></i><b>${fmt[0].format(r[key] * 100)} %</b>`).join("")}</div>`;
+  if (box.shownHtml !== html) { box.innerHTML = html; box.shownHtml = html; }
 }
 
 // The last 30 days (b.days: per local day lowest/highest level, charged, discharged), Historie's charts;
@@ -491,30 +401,18 @@ export function batteryDaysSvg(b, width) {
 }
 
 export function renderBattery() {
-  const b = state.battery;
-  const s = b?.summary || null;
-  const chart = $("[data-soc-chart]");
-  if (chart && b?.soc && b.day_start) chart.innerHTML = socChart(b.soc, b.day_start, b.day_end, chart.clientWidth, { axis: false })
-    + cellsChart(b.soc, b.day_start, b.day_end, chart.clientWidth, { strip: true });
-  const b30 = $("[data-b30-chart]");
-  if (b30 && b?.days?.length) b30.innerHTML = batteryDaysSvg(b, b30.clientWidth);
-  setV("soc-range", s && isNum(s.min_soc) ? `vandaag ${fmt[0].format(s.min_soc)}–${fmt[0].format(s.max_soc)}%` : "");
+  const b = state.battery, s = b?.summary || null, via = viaBattery(s);
+  $$("[data-bseg]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.bseg === $("#bat-part").dataset.part));
+  setV("r-via", isNum(via) ? `≈ ${fmt[0].format(via * 100)} %` : "—");
+  setV("soh", s && isNum(s.soh) ? `${fmt[0].format(s.soh)} %` : "—");
+  setV("soh-sub", s && isNum(s.full_cycles) ? `${fmt[1].format(s.full_cycles)} volle cycli` : "");
   renderEfficiency(b?.efficiency);
-  const t = todayData();
-  setV("socket-today", t && isNum(t.battery_in_kwh) && t.battery_in_kwh >= 0.05 ? `waarvan ${num(t.battery_in_kwh)} kWh uit het stopcontact` : "");
-  setV("sinds-nieuw", s && isNum(s.charged_total_kwh) ? `${num(s.charged_total_kwh)}<small>· ${num(s.discharged_total_kwh)} kWh</small>` : "—");
-  setV("sinds-nieuw-sub", s ? "tellers van de batterij" : "");
-  setV("celrendement", s && isNum(s.cell_efficiency_30d) ? unit(fmt[0].format(s.cell_efficiency_30d * 100), "%") : "—");
-  setV("soh", s && isNum(s.soh) ? unit(fmt[0].format(s.soh), "%") : "—");
-  setV("rated", kwh(s?.rated_kwh));
-  setV("cycli", s && isNum(s.full_cycles) ? fmt[1].format(s.full_cycles) : "—");
-  // 076: battery_loss / battery_standby, the functions Grafana's Omzettingsverlies and Stand-byverbruik call
-  setV("verlies", s && isNum(s.loss_30d_kwh) ? kwh(s.loss_30d_kwh) : "—");
-  setV("verlies-sub", s && isNum(s.loss_30d_kwh) && s.loss_in_30d_kwh > 0 ? `laatste 30 dagen · ${fmt[0].format((s.loss_30d_kwh / s.loss_in_30d_kwh) * 100)}% van wat erin ging` : "laatste 30 dagen");
-  setV("standby", s && isNum(s.standby_w_30d) ? unit(fmt[1].format(s.standby_w_30d), "W") : "—");
-  setV("standby-sub", "als ze stilstaat · 30 dagen");
-  setV("temp-range", s && isNum(s.temp_min_c) ? `${fmt[0].format(s.temp_min_c)}–${fmt[0].format(s.temp_max_c)}<small>°C</small>` : "—");
 }
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-bseg]"), p = e.target.closest("[data-eseg]");
+  if (b) { $("#bat-part").dataset.part = b.dataset.bseg; hideTip(); renderBattery(); refreshSheet(); }
+  if (p) { state.effPath = p.dataset.eseg; renderEfficiency(state.battery?.efficiency); $(`[data-eseg="${state.effPath}"]`)?.focus({ preventScroll: true }); }
+});
 
 export async function fetchBattery() {
   try {

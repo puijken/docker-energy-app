@@ -1,16 +1,18 @@
-// Pop-ups: one per subject, all built the same way (redesign 2026-12-27).
+// One subject = one maker, shown as a pop-up or as (part of) a page; all built the same way:
 //   title · the value · one short line · the chart · a few facts · "Hoe berekend"
 // A maker returns { t, v, s, body, facts, more, how, link, after }:
 //   t title, v the value, s the line under it, body the chart, facts [[label, value]], more HTML under the
-//   facts, how [text or [label, text]] (method, caveats, source), link a Grafana link's key, after draws charts.
-// A subject has one pop-up wherever it is opened from; "kosten:maand" passes "maand" to the maker.
+//   facts, how [text or [label, text]] (method, caveats, source), link a Grafana link's key or a URL,
+//   after(el) draws the charts inside el.
+// A subject looks the same wherever it is opened from; "kosten:maand" passes "maand" to the maker.
+// Pop-up: any [data-sheet="key"]. Page: a [data-part="key"] element in index.html, filled by refreshParts().
 
-import { $, clock, esc, eur, fmt, hm, isNum, kwh, num, pct, plain, power, state, todayData, todaySavings, TZ, unit, viaBattery } from "./util.js";
+import { $, $$, clock, esc, eur, fmt, hm, isNum, kwh, num, pct, plain, power, state, todayData, todaySavings, TZ, unit, viaBattery } from "./util.js";
 import { approx, plugLabel, sources, warnings, weekday } from "./home.js";
-import { carChart, carHome, carLy, carNoData, HIST_CHARTS, histBatteryDays, histChartBlock, histLabel, histSocSvg, periodChart } from "./history.js";
-import { batteryDaysSvg, cellsChart, contractKey, contractPrices, dmy, dmyTs, eur0, fetchMeer, fetchMoney, monthChart, price, socChart, watt,
-  yearKwh } from "./screens.js";
-import { chartBlock, dash, drawChart, dayChart, lineLg, maybeFetchBattery, maybeFetchDetail, maybeFetchSolar,
+import { carHome, carLy, carNoData, HIST_CHARTS, histBatteryDays, histChartBlock, histLabel, periodChart } from "./history.js";
+import { backgroundSources, backgroundWarnings, batteryDaysSvg, cellsChart, contractKey, contractPrices, dmy, dmyTs, eur0, fetchMoney, monthChart,
+  nightChart, price, socChart, watt, yearKwh } from "./screens.js";
+import { chartBlock, dash, drawChart, dayChart, lineLg, maybeFetchDetail, maybeFetchSolar,
   outdoorPoints, outdoorRange, peakHour, solarChart, sq, stringsInfo, yesterdaySoFar } from "./detail.js";
 import { hideTip } from "./touch.js";
 
@@ -38,8 +40,8 @@ const ESTIMATE = "Zonder batterij = het verbruik min de zon zoals je vorige omvo
 const SALDEREN = "Tot en met 2026 met salderen per afrekenperiode. De vaste terugleverkosten per dag zitten er dan niet in: die liggen pas bij de jaarafrekening vast.";
 const FEEDIN = "Zonder salderen: teruglevering levert de terugleververgoeding op en kost terugleverkosten per kWh.";
 
-// Money and Meer figures belong to their own screens, which keep them fresh; a pop-up on another
-// screen reads them itself, at most once a minute.
+// Money figures belong to Geld, which keeps them fresh; a pop-up on another screen reads them itself, at
+// most once a minute.
 const asked = {};
 function ask(screen, fetcher) {
   if (location.hash === `#${screen}` || Date.now() - (asked[screen] || 0) < 60000) return;
@@ -68,10 +70,21 @@ const SHEETS = {
         "Lage spanning: onder 150 V terwijl er stroom loopt. Een string werkt normaal op 250–300 V en levert dan minder dan hij kan.",
         "Leveren zon en batterij tegelijk aan het huis, dan is de verdeling geschat naar verhouding.",
         liveNote(),
-      ], link: "day", after: () => {
-        const box = $("[data-solar-chart]");
+      ], link: "day", after: (el) => {
+        const box = $("[data-solar-chart]", el);
         if (box) box.innerHTML = solarChart(day, box.clientWidth);
       } };
+  },
+  benut() {
+    const t = todayData(), gen = t?.generated_kwh, out = t?.export_kwh, ok = isNum(gen) && isNum(out) && gen > 0;
+    const bat = ok ? Math.min(gen, Math.max(0, (t.battery_charged_kwh ?? 0) - (t.battery_in_kwh ?? 0))) : null, house = ok ? Math.max(0, gen - bat - out) : null;
+    return { t: "Zelf benut vandaag", v: pct(t?.self_consumption), s: isNum(gen) ? `van ${num(gen)} kWh zon` : "nog geen zon vandaag",
+      body: ok ? hbars([["Naar het huis", house, "var(--huis)"], ["Naar de batterij", bat, "var(--bat)"], ["Naar het net", out, "var(--eigen)"]], (v) => `${num(v)} kWh`) : "",
+      how: [
+        "Zelf benut is alles wat niet naar het net ging: (opgewekt − teruggeleverd) ÷ opgewekt.",
+        "Naar de batterij is wat er in de cellen ging, zonder wat uit het stopcontact kwam. Naar het huis is de rest, met het verlies bij omzetten erin.",
+        "De tellers van de batterij lopen in stappen van 0,1 kWh.",
+      ], link: "day" };
   },
   huis() {
     const d = state.live?.data, x = state.detail?.data, t = todayData();
@@ -147,15 +160,15 @@ const SHEETS = {
   },
   plugs() {
     const x = state.detail?.data, live = Object.fromEntries((state.live?.data?.plugs || []).map((p) => [p.name, p]));
-    maybeFetchDetail(); ask("meer", fetchMeer);
+    maybeFetchDetail();
     const day = Object.fromEntries((x?.plugs || []).map((p) => [p.name, p])), year = Object.fromEntries((state.meer?.plugs_30d || []).map((p) => [p.name, p]));
     const names = [...new Set([...Object.keys(live), ...Object.keys(day), ...Object.keys(year)])]
       .sort((a, b) => (year[b]?.per_year_eur ?? 0) - (year[a]?.per_year_eur ?? 0) || plugLabel(a).localeCompare(plugLabel(b)));
     const sum = (o, k) => { const v = Object.values(o).map((p) => p[k]).filter(isNum); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
-    const cells = (w, k, e) => `<td>${plain(power(w))}</td><td>${num(k, 2)}</td><td>${eur0(e)}</td>`;
+    const cells = (w, k, e) => `<td>${plain(power(w))}</td><td>${num(k)} kWh</td><td>${eur0(e)}</td>`;
     return { t: "Stekkers", v: power(sum(live, "w")), s: "nu samen",
-      body: names.length ? `<table class="t27 tplugday"><thead><tr><th></th><th>nu</th><th>kWh vandaag</th><th>per jaar</th></tr></thead><tbody>${names.map((n) =>
-        `<tr data-sheet="plug:${esc(n)}"><th scope="row"><button type="button" data-sheet="plug:${esc(n)}">${esc(plugLabel(n))} ›</button></th>${cells(live[n]?.w, day[n]?.today_kwh, year[n]?.per_year_eur)}</tr>`).join("")
+      body: names.length ? `<table class="t27 wide"><thead><tr><th></th><th>nu</th><th>vandaag</th><th>per jaar</th></tr></thead><tbody>${names.map((n) =>
+        `<tr data-sheet="plug:${esc(n)}"><th scope="row"><button type="button" data-sheet="plug:${esc(n)}">${esc(plugLabel(n))}</button></th>${cells(live[n]?.w, day[n]?.today_kwh, year[n]?.per_year_eur)}</tr>`).join("")
       }<tr class="sum"><th scope="row">Samen</th>${cells(sum(live, "w"), sum(day, "today_kwh"), sum(year, "per_year_eur"))}</tr></tbody></table>` : "<p>Geen stekker meldde zich vandaag.</p>",
       how: [
         "De stekkers zitten al in het verbruik van het huis. Een stekker die zich 15 minuten niet meldt, toont “—” bij nu.",
@@ -175,10 +188,10 @@ const SHEETS = {
         ["Gewoonlijk per dag", isNum(p?.usual_kwh) ? `${num(p.usual_kwh, 2)} kWh` : "—"],
         ["Deel van het huis", share(p?.today_kwh, t?.consumption_kwh)],
       ],
-      more: '<p><a href="#" data-sheet="plugs">Alle stekkers ›</a></p>',
+      more: '<p><a href="#stekkers">Alle stekkers ›</a></p>',
       how: ["Gewoonlijk is de mediaan van de laatste 14 dagen, per uur en tot dezelfde tijd.", l && `Laatste melding om ${hm(l.time)}; een stekker meldt zich op zijn eigen moment.`],
-      link: "plugs", after: () => {
-        const box = $('[data-dchart="plug"]');
+      link: "plugs", after: (el) => {
+        const box = $('[data-dchart="plug"]', el);
         if (box) box.innerHTML = x && !p ? '<p class="empty">Deze stekker meldde zich vandaag niet.</p>'
           : dayChart(x && { hours }, { bars: [{ key: "w", color: "var(--huis)", label: "vandaag" }], tick: { key: "uw", label: "gewoonlijk" }, width: box.clientWidth, tipFmt: (v) => `${fmt[0].format(v)} W` });
       } };
@@ -225,10 +238,11 @@ const SHEETS = {
       ], link: "money" };
   },
   g2027() {
-    const b = state.money?.bill_2027, d = b && isNum(b.net_eur) && isNum(b.real_eur) ? b.net_eur - b.real_eur : null;
+    const b = state.money?.bill_2027, y = state.money?.bill_year, d = b && isNum(b.net_eur) && isNum(b.real_eur) ? b.net_eur - b.real_eur : null;
     return { t: "Dit jaar met de regels van 2027", v: b ? `≈ ${eur0(b.net_eur)}` : "—",
       s: isNum(d) ? `${eur0(Math.abs(d))} ${d >= 0 ? "meer" : "minder"} dan de echte ${eur0(b.real_eur)}` : "",
-      facts: [["Stroom afgenomen", eur0(b?.import_eur)], ["Teruglevering", credit(b?.export_eur, 0)], ["Gas", eur0(b?.gas_eur)], ["Vaste kosten", eur0(b?.fixed_eur)]],
+      body: b && y ? `<table class="t27 wide"><thead><tr><th></th><th>echt</th><th>2027</th></tr></thead><tbody>${[["Stroom", y.import_eur, b.import_eur], ["Teruglevering", -(y.export_eur ?? 0), -(b.export_eur ?? 0)],
+        ["Gas", y.gas_eur, b.gas_eur], ["Vast", y.fixed_eur, b.fixed_eur]].map(([l, a, c]) => `<tr><th scope="row">${l}</th><td>${eur0(a)}</td><td>${eur0(c)}</td></tr>`).join("")}<tr class="sum"><th scope="row">Samen</th><td>${eur0(b.real_eur)}</td><td>≈ ${eur0(b.net_eur)}</td></tr></tbody></table>` : "",
       how: [
         "Het verbruik van 1 januari tot nu, tegen de contractprijzen voor 2027 en zonder salderen.",
         "Met de batterij het hele jaar was er minder teruggeleverd, en ook de prijzen verschillen. Het is dus een rekenvoorbeeld.",
@@ -252,8 +266,8 @@ const SHEETS = {
         b && `Met salderen: ${isNum(b.netted_share) ? fmt[0].format(b.netted_share * 100) : "—"} % van de teruglevering verrekend tegen de stroomprijs, tot de afname op is, met het vaste bedrag van het laatste contract met salderen (${isNum(b.band_eur_per_day) ? `${price(b.band_eur_per_day, 2)} per dag` : "—"}).`,
         b && `Teruggeleverd: ${kwh0(b.export_kwh)}, ${eur(b.export_credit_eur)} vergoeding. Zelf gebruikt was dat ${eur0(b.export_at_import_eur)} waard.`,
         "Met de batterij gaat er minder naar het net, dus ook minder dat salderen nog had opgeleverd.",
-      ], link: "money", after: () => {
-        const box = $("[data-gsalchart]");
+      ], link: "money", after: (el) => {
+        const box = $("[data-gsalchart]", el);
         if (box) box.innerHTML = h && months.length
           ? periodChart(h, { fmt: (x) => eur(x, 0), rows: months.map((m) => ({ ...m, t: m.month })),
               bars: [{ label: "echt", color: "var(--uit)", get: (r) => r.real_eur }],
@@ -300,27 +314,24 @@ const SHEETS = {
   },
 
   // ---------- battery ----------
+  // batterij and b30 fill the lower card of the Batterij screen (its switch picks one)
   batterij() {
-    const d = state.live?.data, b = state.battery, sm = b?.summary, t = todayData(), w = d?.battery_cells_w;
-    maybeFetchBattery();
-    const now = !isNum(w) ? "" : Math.abs(w) <= 10 ? "rust" : `${w > 0 ? "ontlaadt" : "laadt"} ${plain(power(Math.abs(w)))}`;
-    return { t: "Batterij", v: isNum(d?.soc) ? unit(fmt[0].format(d.soc), "%") : "—",
-      s: [now, isNum(d?.battery_temp_c) ? `${fmt[0].format(d.battery_temp_c)} °C` : ""].filter(Boolean).join(" · "),
+    const d = state.live?.data, b = state.battery, sm = b?.summary, t = todayData();
+    return { t: "Batterij", v: isNum(d?.soc) ? unit(fmt[0].format(d.soc), "%") : "—", s: "",
       body: `<div class="chart" data-bsoc></div>${BAT_LEGEND}`,
       facts: [
-        ["Nog beschikbaar", plain(kwh(d?.available_kwh))],
+        ["Laadniveau vandaag", sm && isNum(sm.min_soc) ? `${fmt[0].format(sm.min_soc)}–${fmt[0].format(sm.max_soc)} %` : "—"],
         ["Geladen vandaag", `${plain(kwh(t?.battery_charged_kwh))}${t?.battery_in_kwh >= 0.05 ? `, ${num(t.battery_in_kwh)} uit het stopcontact` : ""}`],
         ["Ontladen vandaag", plain(kwh(t?.battery_discharged_kwh))],
         sm && isNum(sm.temp_min_c) && ["Temperatuur vandaag", `${fmt[0].format(sm.temp_min_c)}–${fmt[0].format(sm.temp_max_c)} °C`],
       ],
-      more: location.hash === "#batterij" ? "" : '<p><a href="#batterij">Naar Batterij ›</a></p>',
       how: [
         `Nog beschikbaar is het laadniveau boven de ondergrens maal de capaciteit${d && isNum(d.soc) && isNum(d.discharge_limit_soc) ? `: (${fmt[0].format(d.soc)} % − ${fmt[0].format(d.discharge_limit_soc)} %) × ${num(d.rated_kwh)} kWh` : ""}. De grenzen (gestippeld) stel je in de Anker-app in.`,
         "Geladen en ontladen komen uit de tellers van de batterij, in stappen van 0,1 kWh. In huis komt minder aan door het omzetten.",
         "Boven: het laadniveau per 5 minuten, groen vanaf 50 %, geel vanaf 20 %, daaronder rood. Onder: het gemiddelde vermogen in kW.",
         liveNote(),
-      ], link: "battery", after: () => {
-        const box = $("[data-bsoc]");
+      ], link: "battery", after: (el) => {
+        const box = $("[data-bsoc]", el);
         if (box) box.innerHTML = b?.soc && b.day_start
           ? socChart(b.soc, b.day_start, b.day_end, box.clientWidth, { axis: false }) + cellsChart(b.soc, b.day_start, b.day_end, box.clientWidth, { strip: true })
           : '<p class="empty">Laden…</p>';
@@ -332,16 +343,19 @@ const SHEETS = {
     return { t: "Batterij, laatste 30 dagen", v: days.length ? unit(num(sum("charged")), "kWh geladen") : "—", s: days.length ? `ontladen ${num(sum("discharged"))} kWh` : "",
       body: `<div class="chart" data-b30s></div>${BAT_LEGEND}`,
       facts: [
+        ["Geladen", days.length ? `${num(sum("charged"))} kWh` : "—"],
+        ["Ontladen", days.length ? `${num(sum("discharged"))} kWh` : "—"],
         ["Geladen per dag", days.length ? `${num(sum("charged") / days.length)} kWh` : "—"],
         ["Laadniveau", lv.length ? `${fmt[0].format(Math.min(...lv))}–${fmt[0].format(Math.max(...lv))} %` : "—"],
       ],
       how: ["Boven: per dag van het laagste tot het hoogste laadniveau. Onder: kWh per dag uit de tellers van de batterij. Vandaag telt tot het laatste hele uur."],
-      link: "battery", after: () => { const box = $("[data-b30s]"); if (box) box.innerHTML = batteryDaysSvg(b, box.clientWidth) || '<p class="empty">Laden…</p>'; } };
+      link: "battery", after: (el) => { const box = $("[data-b30s]", el); if (box) box.innerHTML = batteryDaysSvg(b, box.clientWidth) || '<p class="empty">Laden…</p>'; } };
   },
   gezondheid() {
     const sm = state.battery?.summary;
     return { t: "Gezondheid", v: isNum(sm?.soh) ? unit(fmt[0].format(sm.soh), "%") : "—", s: "zoals de batterij zelf meldt",
       facts: [
+        ["Temperatuur vandaag", sm && isNum(sm.temp_min_c) ? `${fmt[0].format(sm.temp_min_c)}–${fmt[0].format(sm.temp_max_c)} °C` : "—"],
         ["Capaciteit", plain(kwh(sm?.rated_kwh))],
         ["Volle cycli", num(sm?.full_cycles)],
         ["Geladen sinds nieuw", plain(kwh(sm?.charged_total_kwh))],
@@ -376,8 +390,8 @@ const SHEETS = {
   },
 
   // ---------- Historie: the selected period against the same period last year ----------
-  hopgewekt() { return histSheet("Opgewekt", "generated_kwh", "kWh", ["De opbrengst per dag opgeteld: tot 13 november 2026 uit de omvormer, daarna het zonvermogen dat de batterij meldt."]); },
-  hverbruik() { return histSheet("Verbruik", "consumption_kwh", "kWh", ["Per dag: afgenomen − teruggeleverd + zelf geleverd (de zon, of sinds de batterij wat die aan het huis gaf). Auto en stekkers zitten erin."]); },
+  hopgewekt() { return histSheet("Opgewekt", "generated_kwh", "kWh", ["De opbrengst per dag opgeteld: tot 13 november 2026 uit de omvormer, daarna het zonvermogen dat de batterij meldt."], [], ["hopgewekt"]); },
+  hverbruik() { return histSheet("Verbruik", "consumption_kwh", "kWh", ["Per dag: afgenomen − teruggeleverd + zelf geleverd (de zon, of sinds de batterij wat die aan het huis gaf). Auto en stekkers zitten erin."], [], ["hverbruik"]); },
   hzelfv() { return histSheet("Zelfvoorzienend", "self_sufficiency", "%", ["Het deel van het verbruik dat uit eigen zon kwam, direct of via de batterij, over de hele periode."]); },
   hbenut() { return histSheet("Zelf benut", "self_consumption", "%", ["Het deel van de zon dat niet naar het net ging: (opgewekt − teruggeleverd) ÷ opgewekt, over de hele periode."]); },
   hnet() {
@@ -393,7 +407,7 @@ const SHEETS = {
     const h = state.hist.data, T = h?.totals;
     return histSheet("Kosten", "net_eur", "€", ["Per dag de meterstanden maal de prijzen van het contract dat toen gold.", "Tot en met 2026 met salderen per afrekenperiode, vanaf 2027 met terugleverkosten per teruggeleverde kWh."], [
       ["Stroom", T && isNum(T.import_eur) ? eur(T.import_eur - (T.export_eur ?? 0) + (T.feedin_cost_eur ?? 0)) : "—"], ["Gas", eur(T?.gas_eur)], ["Vaste kosten", eur(T?.fixed_eur)],
-    ]);
+    ], ["hrekening"]);
   },
   // gas, degree days and gas per degree day belong together: how much, how cold, how frugal
   hgas() {
@@ -407,13 +421,12 @@ const SHEETS = {
     ], [
       ["Graaddagen", `${f(T?.degree_days, 0)}, vorig jaar ${f(Y?.degree_days, 0)}`],
       ["Gas per graaddag", `${f(T?.gas_per_degree_day, 2)} m³, vorig jaar ${f(Y?.gas_per_degree_day, 2)}`],
-    ], ["hgpg"]);
+    ], ["hgas", "hgpg"]);
   },
   hbatterij() {
     const h = state.hist.data, b = h?.battery, s = h?.soc, d = h?.unit === "day" ? 2 : 1, k = (x) => (isNum(x) ? `${fmt[d].format(x)} kWh` : "—");
     const days = histBatteryDays(h), lv = s?.unit === "day" ? (s.points || []).map((p) => p.soc) : (s?.ranges || []).flatMap((r) => [r.min, r.max]), ok = lv.filter(isNum);
     return { t: "Batterij", v: b ? unit(num(b.charged_kwh, d), "kWh geladen") : "—", s: `${b ? `ontladen ${k(b.discharged_kwh)} · ` : ""}${period(h)}`,
-      body: `<div class="chart" data-hsocs></div>${ok.length ? BAT_LEGEND : ""}`,
       facts: [
         ["Laadniveau", ok.length ? `${fmt[0].format(Math.min(...ok))}–${fmt[0].format(Math.max(...ok))} %` : "—"],
         ["Naar het huis", b ? `${k(b.ac_out_kwh)}${h.unit !== "day" && days >= 1.5 ? `, ${num(b.ac_out_kwh / days, 1)} per dag` : ""}` : "—"],
@@ -425,15 +438,14 @@ const SHEETS = {
         "Naar het huis: wat het apparaat leverde, zon en cellen samen. Daarom meer dan ontladen.",
         b && `Verlies = zon in (${k(b.pv_kwh)}) + stopcontact in (${k(b.socket_kwh)}) + ontladen − geladen − naar het huis. De tellers lopen in stappen van 0,1 kWh, dus op één dag is het grof.`,
         "Boven: van het laagste tot het hoogste laadniveau (een dag: per 5 minuten). Onder: kWh, voor een dag kW.",
-      ], link: "battery", after: () => { const box = $("[data-hsocs]"); if (box) box.innerHTML = histSocSvg(h, box.clientWidth); } };
+      ], link: "battery" };
   },
   hauto() {
     const h = state.hist.data, c = h?.car, by = (list) => Object.fromEntries((list || []).map((p) => [p.kind, p]));
     const now = by(c?.places), ly = carLy(c) ? by(c.ly_places) : null, none = !c || carNoData(c), late = c && !none && carHome(c) === "none", part = c && !none && carHome(c) === "part";
     const place = (p) => (p ? `${kwh0(p.kwh)}, ${p.sessions} keer` : "niet geladen"), card = (p) => (p ? `${place(p)}, ${eur(p.billed_eur)}` : "niet geladen");
-    const total = (c?.places || []).reduce((a, p) => a + (p.kwh ?? 0), 0), chart = carChart(h);
+    const total = (c?.places || []).reduce((a, p) => a + (p.kwh ?? 0), 0);
     return { t: "Auto geladen", v: none ? "—" : kwh(total, 0), s: none || period(h),
-      body: chart ? `<div class="chart" data-hschart="0"></div>${legend(chart.legend)}` : "",
       facts: [
         ["Thuis", none ? "—" : late ? "nog niet binnen" : place(now.home)],
         now.home && ["Waarvan eigen zon", `${kwh0(now.home.solar_kwh)}, ${share(now.home.solar_kwh, now.home.kwh)}`],
@@ -447,14 +459,15 @@ const SHEETS = {
         now.home && `Thuis: ${eur(now.home.reimbursed_eur)} vergoed − ${eur(now.home.real_cost_eur)} werkelijke kosten.`,
         ly && `Vorig jaar: thuis ${kwh0(ly.home?.kwh ?? 0)} (vergoed − kosten ${eur(c.ly_net_eur)}), werk ${kwh0(ly.work?.kwh ?? 0)}, onderweg ${kwh0(ly.public?.kwh ?? 0)}.`,
         c?.last_session && `Laatste laadbeurt: ${dmyTs(c.last_session.time)}, ${plain(kwh(c.last_session.kwh))}.`,
-      ], link: "car", after: chart ? drawCharts([chart]) : undefined };
+      ], link: histLink("car") };
   },
 
   // ---------- Meer ----------
   mbasis() {
     const u = state.meer?.usage, cars = (u?.nights || []).filter((x) => x.car).length, w = (x) => plain(watt(x));
     return { t: "Basislast", v: watt(u?.median_30), s: "gewoonlijk tussen 01:00 en 05:00",
-      body: `<div class="chart" data-mmonths></div>${legend(sq("var(--huis)", "per maand, laatste 3 jaar"), dash("laatste 12 maanden"), "<span>W</span>")}`,
+      body: `<div class="chart" data-mnights></div>${legend(sq("var(--huis)", "W per nacht"), sq("var(--ref)", "auto laadde thuis"), dash("gewoonlijk"))}
+        <h3 class="sub">Per maand</h3><div class="chart" data-mmonths></div>${legend(sq("var(--huis)", "W per maand"), dash("laatste 12 maanden"))}`,
       facts: [
         ["Vannacht", u?.last ? `${w(u.last.w)}${u.last.car ? ", auto laadde" : ""}` : "—"],
         ["Zelfde nachten vorig jaar", w(u?.ly_median_30)],
@@ -467,8 +480,9 @@ const SHEETS = {
         `Nachten waarin de auto laadde tellen niet mee${cars ? ` (${cars} van de laatste ${u.nights.length})` : ""}. Ze zijn te herkennen aan een uur van 1,5 kW of meer, of een sprong van 0,8 kW.`,
         "'s Winters ligt de basislast hoger: ketel en pomp gebruiken 50–75 W als de verwarming 's nachts brandt. Vergelijk dus met dezelfde nachten vorig jaar.",
         "Vóór 13 november 2026 is het wat de slimme meter 's nachts afnam; zonder batterij was dat het hele huis.",
-      ], link: "day", after: () => {
-        const box = $("[data-mmonths]");
+      ], link: "day", after: (el) => {
+        const nights = $("[data-mnights]", el), box = $("[data-mmonths]", el);
+        if (nights) nights.innerHTML = u?.nights?.length ? nightChart(u.nights, u.median_30, nights.clientWidth) : '<p class="empty">Laden…</p>';
         if (box) box.innerHTML = u?.months?.length ? monthChart(u.months, u.median_365, box.clientWidth) : '<p class="empty">Laden…</p>';
       } };
   },
@@ -484,15 +498,21 @@ const SHEETS = {
       how: [`Uit de dagtotalen${r?.since ? ` sinds ${dmyTs(r.since)}` : ""}, tot en met gisteren. Een dag boven 45 kWh telt niet: dat is een meetfout.`], link: "period" };
   },
   status() {
-    const w = warnings(), dot = (ok) => `<span class="dot" style="background:var(${ok ? "--ok" : "--warn"})"></span>`;
-    return { t: "Status", v: `<span class="s-word">${w.length ? `${w.length} ${w.length === 1 ? "melding" : "meldingen"}` : "Alles werkt"}</span>`, s: w.length ? "" : "alle bronnen melden zich op tijd",
-      body: w.length ? `<ul>${w.map((x) => `<li>${esc(x.text)}</li>`).join("")}</ul>` : "",
-      facts: sources().map((s) => [s.name, dot(s.ok) + esc(s.text)]),
-      more: location.hash === "#meer" ? "" : '<p><a href="#meer">Alle bronnen op Meer ›</a></p>',
-      how: ["Een bron is te laat als de laatste melding ouder is dan normaal voor die bron."], link: "tech" };
+    const w = [...warnings(), ...backgroundWarnings()], all = [...sources(), ...backgroundSources()];
+    const led = (ok) => `<span class="led" style="background:var(${ok === null ? "--ref" : ok ? "--ok" : "--warn"})"></span>`;
+    return { t: "", v: `<span class="s-word" style="color:var(${!state.live ? "--muted" : w.length ? "--warn-text" : "--ok-text"})">${!state.live ? "Laden…" : w.length ? `${w.length} ${w.length === 1 ? "melding" : "meldingen"}` : "Alles werkt"}</span>`,
+      s: isNum(sources()[0].age) ? `laatste meting ${sources()[0].text}` : "geen meting in de laatste 5 minuten",
+      body: w.length ? `<ul class="warns">${w.map((x) => `<li>${esc(x.text)}</li>`).join("")}</ul>` : "",
+      fold: [`Alle ${all.length} bronnen`, factsHtml(all.map((s) => [esc(s.name), led(s.ok) + esc(s.text)]))],
+      how: ["Een bron is te laat als de laatste melding ouder is dan normaal voor die bron. Eén verouderde bron maakt de andere cijfers niet verkeerd."], link: "tech" };
   },
 };
 
+// How the figures per hour are made, for a day in Historie.
+const NOTES = {
+  self_sufficiency: (h) => HIST_CHARTS.hzelfv(h).note, self_consumption: (h) => HIST_CHARTS.hbenut(h).note,
+  import_kwh: (h) => HIST_CHARTS.hnet(h).note, gas_m3: (h) => HIST_CHARTS.hgas(h).note,
+};
 const period = (h) => (h ? `${histLabel(h)}${h.running ? ", tot nu" : ""}` : "—");
 // Average export per local clock hour over the period (by_hour, kWh per day), as small bars.
 function exportByHour(ef) {
@@ -504,59 +524,92 @@ function exportByHour(ef) {
   const peak = v.indexOf(max);
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Teruglevering per klokuur">${bars}${ticks}</svg>De meeste tussen ${peak}:00 en ${peak + 1}:00, ${num(max, 2)} kWh per dag.`;
 }
-const drawCharts = (list) => () => list.forEach((c, i) => { const box = $(`[data-hschart="${i}"]`); if (box) box.innerHTML = c.svg(box.clientWidth); });
+const drawCharts = (list) => (el) => list.forEach((c, i) => { const box = $(`[data-hschart="${i}"]`, el); if (box) box.innerHTML = c.svg(box.clientWidth); });
 
 // A Historie total: the selected period, its chart, and the same period last year.
-// facts: extra rows; charts: more charts (HIST_CHARTS keys) under the first
-const SHEET_OF_KEY = { generated_kwh: "hopgewekt", consumption_kwh: "hverbruik", self_sufficiency: "hzelfv", self_consumption: "hbenut", import_kwh: "hnet", net_eur: "hrekening", gas_m3: "hgas" };
+// facts: extra rows; charts: HIST_CHARTS keys (the screen itself already shows the subject per day)
 function histSheet(title, key, u, how, facts = [], charts = []) {
   const h = state.hist.data, a = h?.totals?.[key], b = h?.ly_totals?.[key], pc = u === "%";
   const f = (x) => (!isNum(x) ? "—" : pc ? `${fmt[0].format(x * 100)} %` : u === "€" ? eur(x) : `${fmt[1].format(x)} ${u}`);
   const delta = !isNum(a) || !isNum(b) ? "" : pc ? `, ${signed((a - b) * 100, " pt")}` : b > 0 ? `, ${signed((a / b - 1) * 100, " %")}` : "";
-  const list = [SHEET_OF_KEY[key], ...charts].map((k) => h && HIST_CHARTS[k]?.(h)).filter(Boolean);
+  const list = charts.map((k) => h && HIST_CHARTS[k]?.(h)).filter(Boolean), note = h && NOTES[key]?.(h);
   const day = (iso, back = 0) => new Date(new Date(iso).getTime() - back).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric", timeZone: TZ });
   return { t: title, v: pc ? pct(a) : u === "€" ? eur(a) : isNum(a) ? unit(fmt[1].format(a), u) : "—", s: period(h),
     body: list.map((c, i) => histChartBlock(c, i)).join(""),
     facts: [["Vorig jaar", `${f(b)}${delta}`], ...facts],
     how: [...how, h && `Vorig jaar: ${day(h.ly_start)} – ${day(h.ly_compare_end, 3600000)}.`,
-      h?.bucket === "hour" && (list[0]?.note || "Per uur komt uit het gemiddelde vermogen, het dagtotaal uit de tellers. Ze kunnen een paar procent verschillen.")],
-    link: "period", after: drawCharts(list) };
+      h?.bucket === "hour" && (note || "Per uur komt uit het gemiddelde vermogen, het dagtotaal uit de tellers. Ze kunnen een paar procent verschillen.")],
+    link: histLink(), after: drawCharts(list) };
+}
+// Grafana with the shown period: a day opens Dag, longer periods Periode; the car its own dashboard.
+function histLink(key) {
+  const h = state.hist.data, base = state.config.links[key || (h?.unit === "day" ? "day" : "period")];
+  if (!base || !h) return null;
+  const u = new URL(base, location.href); // the configured link may carry its own range: replace it
+  u.searchParams.set("from", String(new Date(h.start).getTime()));
+  u.searchParams.set("to", String(Math.min(new Date(h.end).getTime(), Date.now())));
+  return u.toString();
+}
+
+// ---------- one part: the same HTML in a pop-up and on a page ----------
+const openFolds = new Set(); // which folds are open, so a redraw keeps them; a new sheet starts closed
+const factsHtml = (facts) => { const l = (facts || []).filter(Boolean); return l.length ? `<dl class="facts">${l.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : ""; };
+function foldHtml(id, label, html) {
+  const on = openFolds.has(id);
+  return `<div class="fold"><button type="button" class="fold-btn" data-fold="${esc(id)}" aria-expanded="${on}">${label}</button><div class="fold-body"${on ? "" : " hidden"}>${html}</div></div>`;
+}
+function howHtml(id, how, link) {
+  const text = how.filter(Boolean).map((p) => (Array.isArray(p) ? `<p><b>${p[0]}</b><br>${p[1]}</p>` : p.startsWith("<") ? p : `<p>${p}</p>`)).join("");
+  const href = link && (state.config.links[link] || (/^https?:/.test(link) ? link : ""));
+  return foldHtml(id, "Hoe berekend", text + (href ? `<p><a href="${esc(href)}" target="_blank" rel="noopener">Open in Grafana ›</a></p>` : ""));
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.(".fold-btn");
+  if (!b) return;
+  const id = b.dataset.fold, on = !openFolds.has(id);
+  if (on) openFolds.add(id); else openFolds.delete(id);
+  b.setAttribute("aria-expanded", on);
+  b.nextElementSibling.hidden = !on;
+});
+function make(key) {
+  const i = key.indexOf(":"), f = SHEETS[i < 0 ? key : key.slice(0, i)]; // "plug:tv": the maker "plug" for "tv"
+  return f ? f(i < 0 ? undefined : key.slice(i + 1)) : null;
+}
+// id: where it stands ("sheet", "page"), so a fold there is its own; head false: without the value
+function partHtml(p, id, head = true) {
+  return `${head ? `<p class="big s-val num">${p.v}</p>${p.s ? `<p class="s-sub">${p.s}</p>` : ""}` : ""}${p.body || ""}${factsHtml(p.facts)}${p.more || ""}${
+    p.fold ? foldHtml(`${id}/more`, ...p.fold) : ""}${p.how ? howHtml(`${id}/how`, p.how, p.link) : ""}`;
+}
+// Redraw the parts of the page in view. The HTML is replaced only when it changed, so a focused button
+// keeps its focus; the charts are drawn anew each time.
+export function refreshParts() {
+  for (const box of $$("main:not([hidden]) [data-part]")) {
+    const key = box.dataset.part, p = make(key), html = partHtml(p, `page:${key}`, !("nohead" in box.dataset));
+    if (box.shownHtml !== html) { box.innerHTML = html; box.shownHtml = html; }
+    p.after?.(box);
+  }
 }
 
 // ---------- open, redraw, close ----------
-let howOpen = false; // "Hoe berekend" stays open through a sheet's redraws; a new sheet starts closed
-const factsHtml = (facts) => { const l = (facts || []).filter(Boolean); return l.length ? `<dl class="facts">${l.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : ""; };
-function howHtml(how, link) {
-  const text = (how || []).filter(Boolean).map((p) => (Array.isArray(p) ? `<p><b>${p[0]}</b><br>${p[1]}</p>` : p.startsWith("<") ? p : `<p>${p}</p>`)).join("");
-  const href = link && state.config.links[link];
-  return `<div class="how"><button type="button" class="how-btn" aria-expanded="${howOpen}">Hoe berekend</button><div class="how-body"${howOpen ? "" : " hidden"}>${text}${
-    href ? `<p><a href="${esc(href)}" target="_blank" rel="noopener">Open in Grafana ›</a></p>` : ""}</div></div>`;
-}
-document.addEventListener("click", (e) => {
-  const b = e.target.closest?.(".how-btn");
-  if (!b) return;
-  howOpen = !howOpen;
-  b.setAttribute("aria-expanded", howOpen);
-  b.nextElementSibling.hidden = !howOpen;
-});
 function openSheet(key) {
-  const i = key.indexOf(":"), make = SHEETS[i < 0 ? key : key.slice(0, i)]; // "plug:tv": the sheet "plug" for "tv"
-  if (!make) return;
   const dlg = $("#sheet"), fresh = !dlg.open || dlg.dataset.key !== key;
-  if (fresh) howOpen = false;
-  const p = make(i < 0 ? undefined : key.slice(i + 1));
+  if (fresh) openFolds.delete("sheet/how");
+  const p = make(key), body = $("#sheet-body");
+  if (!p) return;
   $("#sheet-title").innerHTML = p.t;
-  $("#sheet-body").innerHTML = `<p class="s-val num">${p.v}</p>${p.s ? `<p class="s-sub">${p.s}</p>` : ""}${p.body || ""}${factsHtml(p.facts)}${p.more || ""}${p.how ? howHtml(p.how, p.link) : ""}`;
-  // a new sheet (also one opened from inside another, e.g. a plug from Stekkers) starts at its top
-  // without a label; a redraw of the same one keeps both
+  body.innerHTML = partHtml(p, "sheet");
+  // a new sheet (also one opened from inside another) starts at its top without a label; a redraw of
+  // the same one keeps both
   if (fresh) { hideTip(); dlg.scrollTop = 0; }
   dlg.dataset.key = key;
   if (!dlg.open) dlg.showModal();
-  p.after?.(); // drawn once the sheet is open, so a chart can take the sheet's real width
+  p.after?.(body); // drawn once the sheet is open, so a chart can take the sheet's real width
 }
+// New data: redraw the open pop-up and the parts on the page behind it.
 export function refreshSheet() {
   const dlg = $("#sheet");
   if (dlg.open && dlg.dataset.key) openSheet(dlg.dataset.key);
+  refreshParts();
 }
 
 document.addEventListener("click", (e) => {

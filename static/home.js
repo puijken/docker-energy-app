@@ -1,24 +1,24 @@
 // Thuis screen: the flow picture, the tiles and the status lines.
 
-import { $, $$, ago, clock, esc, eur, fmt, hm, isNum, kwh, num, pct, plain, power, socColor, state, todayData,
-  todaySavings, unit, wallMode, ymd } from "./util.js";
-import { renderBattery, renderMeerStatus } from "./screens.js";
+import { $, $$, ago, eur, fmt, hm, isNum, kwh, num, pct, plain, power, socColor, state, todayData,
+  unit, wallMode, ymd } from "./util.js";
+import { renderBattery } from "./screens.js";
 import { STRINGS } from "./detail.js";
 
 // ---------- flow picture: who feeds whom (app_live.flow_*_w, derived in SQL from measurements) ----------
 // Laid out like Grafana's Stroomschema: sun on top, grid left, house right, battery at the bottom, gas and
 // the outdoor temperature (plain text) in the top corners. Every pair has its own line; idle routes stay as faint grey
 // dashes so the picture keeps its shape. A line has the colour of where the power comes from: sun, battery
-// or grid. Each circle: icon, today's kWh, the live value.
-const FLOW_R = 46;
+// or grid. Each circle: what it does (a word), the live value, today's figures.
+const FLOW_R = 54;
 const FLOW_LINES = [
   // name, path (source -> target), label x, y, anchor
-  ["sun-bat", "M180 104 L180 210", 187, 136, "start"],
-  ["sun-house", "M215 89 Q212 131 271 121", 237, 110, "start"],
-  ["sun-grid", "M145 89 Q148 131 89 121", 123, 110, "end"],
-  ["bat-house", "M215 227 Q212 185 271 195", 237, 210, "start"],
-  ["bat-grid", "M145 227 Q148 185 89 195", 123, 210, "end"],
-  ["grid-house", "M102 158 L256 158", 130, 151, "middle"],
+  ["sun-bat", "M180 119 L180 230", 188, 146, "start"],
+  ["sun-house", "M222 104 Q224 146 243 147", 233, 120, "start"],
+  ["sun-grid", "M138 104 Q136 146 117 147", 127, 120, "end"],
+  ["bat-house", "M222 246 Q224 204 243 203", 233, 242, "start"],
+  ["bat-grid", "M138 246 Q136 204 117 203", 127, 242, "end"],
+  ["grid-house", "M119 175 L240 175", 146, 167, "middle"],
 ];
 const FLOW_ICONS = {
   zon: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
@@ -26,29 +26,19 @@ const FLOW_ICONS = {
   net: '<path d="M13 2.5 4.5 13.5H11L10 21.5l8.5-11H12z"/>',
   bat: '<rect x="2.5" y="7" width="16.5" height="10" rx="2"/><path d="M21.5 10.5v3"/><path d="M11.5 8.8 9 12.2h3.5L10 15.6"/>',
   gas: '<path d="M12 2.5c.8 3.3 5.5 5.6 5.5 10.6a5.5 5.5 0 0 1-11 0c0-2.6 1.4-4.3 2.6-5.4.2 1.6.9 2.7 1.9 3.3.1-3.2 1-5.6 1-8.5z"/>',
-  buiten: '<path d="M14 14.6V5a2 2 0 0 0-4 0v9.6a4 4 0 1 0 4 0z"/><path d="M12 11v6"/>',
 };
 const icon = (key, x, y, size) =>
   `<svg x="${x - size / 2}" y="${y}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${FLOW_ICONS[key]}</svg>`;
 
-// One main circle. rows: [key, dy, size, class] text lines; the value line has its unit as a tspan.
-function flowNode(key, sheet, label, cx, cy, color, rows) {
-  const lines = rows.map(([k, dy, size, cls]) => cls === "big"
-    ? `<text x="${cx}" y="${cy + dy}" text-anchor="middle" class="big" font-size="${size}" fill="var(--fg)"><tspan data-t="${k}">—</tspan><tspan data-t="${k}-u" class="u" font-size="${Math.round(size * 0.6)}" dx="2"></tspan></text>`
-    : `<text data-t="${k}" x="${cx}" y="${cy + dy}" text-anchor="middle" font-size="${size}" fill="var(--muted)"></text>`).join("");
-  return `<g class="node" data-sheet="${sheet}" data-node="${key}" tabindex="0" role="button" aria-label="${label}" style="--c:${color}">
+// One main circle: icon, a word (what it does now), the live value with its unit, two small lines.
+// href: the circle opens a screen instead of a sheet.
+function flowNode(key, sheet, label, cx, cy, color, subs, href) {
+  const txt = (k, dy, cls, size) => `<text data-t="${k}" x="${cx}" y="${cy + dy}" text-anchor="middle" class="${cls}" font-size="${size}"></text>`;
+  return `<g class="node" ${href ? `data-go="${href}" role="link"` : `data-sheet="${sheet}" role="button"`} data-node="${key}" tabindex="0" aria-label="${label}" style="--c:${color}">
       <circle class="ring" cx="${cx}" cy="${cy}" r="${FLOW_R}"/>
-      <g class="ic">${icon(key, cx, cy - 39, 17)}</g>${lines}
-    </g>`;
-}
-
-// A small corner circle (gas, outdoor temperature): icon and value inside, a caption under it.
-function flowCorner(key, sheet, label, cx, cy, color) {
-  return `<g class="node" data-sheet="${sheet}" data-node="${key}" tabindex="0" role="button" aria-label="${label}" style="--c:${color}">
-      <circle class="ring small" cx="${cx}" cy="${cy}" r="27"/>
-      <g class="ic">${icon(key, cx, cy - 20, 13)}</g>
-      <text data-t="${key}" x="${cx}" y="${cy + 10}" text-anchor="middle" class="big" font-size="12.5" fill="var(--fg)">—</text>
-      <text data-t="${key}-l" x="${cx}" y="${cy + 43}" text-anchor="middle" font-size="10.5" fill="var(--muted)"></text>
+      <g class="ic">${icon(key, cx, cy - (subs.word ? 49 : 42), 18)}</g>${subs.word ? txt(subs.word, -17, "word", 13) : ""}
+      <text x="${cx}" y="${cy + 5}" text-anchor="middle" class="fnum" font-size="23" fill="var(--fg)"><tspan data-t="${key}">—</tspan><tspan data-t="${key}-u" class="u" font-size="13" dx="2"></tspan></text>
+      ${subs.lines.map((k, i) => txt(k, 22 + 16 * i, "u", 13)).join("")}
     </g>`;
 }
 
@@ -57,20 +47,26 @@ export function flowSvg() {
   const id = `f${flowCount++}`; // marker ids per picture: the wall view has its own copy of the SVG
   const marker = (name, color) => `<marker id="${id}-${name}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0.5 10 5 0 9.5z" fill="${color}"/></marker>`;
   const lines = FLOW_LINES.map(([n, d]) => `<path class="line off" data-line="${n}" d="${d}"/>`).join("");
-  const labels = FLOW_LINES.map(([n, , x, y, anchor]) => `<text data-t="${n}-line" class="lbl" x="${x}" y="${y}" font-size="12" fill="var(--muted)" text-anchor="${anchor}" stroke="var(--card)" stroke-width="5" stroke-linejoin="round" paint-order="stroke"></text>`).join("");
+  const labels = FLOW_LINES.map(([n, , x, y, anchor]) => `<text data-t="${n}-line" class="lbl" x="${x}" y="${y}" font-size="13" fill="var(--muted)" text-anchor="${anchor}" stroke="var(--card)" stroke-width="5" stroke-linejoin="round" paint-order="stroke"></text>`).join("");
   return `
-  <svg viewBox="0 0 360 316" data-id="${id}" aria-label="Stroomschema: waar de stroom nu vandaan komt en heen gaat">
+  <svg viewBox="0 0 360 350" data-id="${id}" aria-label="Stroomschema: waar de stroom nu vandaan komt en heen gaat">
     <defs>${["zon", "bat", "uit"].map((c) => marker(c, `var(--${c})`)).join("")}</defs>
     ${lines}
     ${labels}
-    ${flowNode("zon", "zon", "Zon", 180, 54, "var(--zon)", [["zon", 5, 21, "big"], ["zon-k", 21, 10.5], ["zon-v", 32, 9.5]])}
-    ${flowNode("net", "net", "Net", 52, 158, "var(--ref)", [["net-s", -13, 10.5], ["net", 8, 20, "big"], ["net-in", 23, 10], ["net-out", 34, 10]])}
-    ${flowNode("huis", "huis", "Huis", 308, 158, "var(--huis)", [["huis", 5, 21, "big"], ["huis-k", 21, 10.5], ["huis-v", 32, 9.5]])}
-    ${flowNode("bat", "batterij", "Batterij", 180, 262, "var(--bat)", [["bat-k", -10, 10.5], ["bat", 11, 20, "big"], ["bat-state", 27, 10.5]])}
-    ${flowCorner("gas", "gas", "Gas vandaag", 30, 30, "var(--gas)")}
+    ${flowNode("zon", "zon", "Zon", 180, 60, "var(--zon)", { lines: ["zon-k", "zon-v"] })}
+    ${flowNode("net", "net", "Net", 60, 175, "var(--ref)", { word: "net-s", lines: ["net-in", "net-out"] })}
+    ${flowNode("huis", "huis", "Huis", 300, 175, "var(--huis)", { lines: ["huis-k", "huis-v"] })}
+    ${flowNode("bat", "", "Batterij", 180, 290, "var(--bat)", { word: "bat-state", lines: ["bat-k"] }, "#batterij")}
+    <g class="node" data-sheet="gas" tabindex="0" role="button" aria-label="Gas vandaag" style="--c:var(--gas)">
+      <rect width="104" height="52" fill="transparent"/><!-- tap area -->
+      <g class="ic">${icon("gas", 11, 7, 20)}</g>
+      <text x="26" y="23" class="fnum" font-size="16" fill="var(--fg)"><tspan data-t="gas">—</tspan><tspan data-t="gas-u" class="u" font-size="13" dx="3"></tspan></text>
+      <text x="26" y="40" class="u" font-size="13">vandaag</text>
+    </g>
     <g class="node" data-sheet="gas" tabindex="0" role="button" aria-label="Buitentemperatuur">
-      <rect x="292" y="10" width="66" height="44" fill="transparent"/><!-- tap area: the value alone is ~20 px tall -->
-      <text data-t="buiten" x="352" y="36" class="big" font-size="16" fill="var(--fg)" text-anchor="end">—</text>
+      <rect x="284" width="76" height="52" fill="transparent"/>
+      <text x="358" y="23" class="fnum" font-size="16" fill="var(--fg)" text-anchor="end"><tspan data-t="buiten">—</tspan><tspan data-t="buiten-u" class="u" font-size="13" dx="3"></tspan></text>
+      <text x="358" y="40" class="u" font-size="13" text-anchor="end">buiten</text>
     </g>
   </svg>`;
 }
@@ -116,7 +112,6 @@ function renderFlow(svg, d, today) {
   t("bat-k", d && isNum(d.battery_temp_c) ? `${soc} · ${fmt[0].format(d.battery_temp_c)} °C` : soc);
   const idle = !d || !isNum(cw) || Math.abs(cw) <= 10;
   t("bat-state", !d || !isNum(cw) ? "" : idle ? "rust" : cw > 0 ? "ontlaadt" : "laadt");
-  $('[data-t="bat-state"]', svg)?.setAttribute("fill", idle ? "var(--muted)" : "var(--bat-text)");
 
   const f = (k) => (has ? d[`flow_${k}_w`] : null);
   setLine(svg, "sun-bat", f("sun_bat"), false, "zon");
@@ -134,35 +129,19 @@ function renderFlow(svg, d, today) {
   // today's import and export inside.
   const g = has ? d.grid_w : null;
   circleValue(t, "net", isNum(g) && Math.abs(g) >= 10 ? g : isNum(g) ? 0 : null);
-  const ns = $('[data-t="net-s"]', svg);
-  if (isNum(g) && g >= 10) { color("net", RED); t("net-s", "afname"); ns?.setAttribute("fill", RED); }
-  else if (isNum(g) && g <= -10) { color("net", GREEN); t("net-s", "terug"); ns?.setAttribute("fill", GREEN); }
+  if (isNum(g) && g >= 10) { color("net", RED); t("net-s", "afname"); }
+  else if (isNum(g) && g <= -10) { color("net", GREEN); t("net-s", "terug"); }
   else { color("net", "var(--ref)"); t("net-s", ""); }
   t("net-in", today && isNum(today.import_kwh) ? `→ ${fmt[1].format(today.import_kwh)} kWh` : "");
   t("net-out", today && isNum(today.export_kwh) ? `← ${fmt[1].format(today.export_kwh)} kWh` : "");
 
-  t("gas", today && isNum(today.gas_m3) ? `${fmt[2].format(today.gas_m3)} m³` : "—");
-  t("gas-l", "vandaag");
-  const oc = d ? d.outdoor_c : null;
-  t("buiten", isNum(oc) ? `${fmt[1].format(oc)} °C` : "—");
+  const gas = today && isNum(today.gas_m3), oc = d ? d.outdoor_c : null;
+  t("gas", gas ? fmt[2].format(today.gas_m3) : "—"); t("gas-u", gas ? "m³" : "");
+  t("buiten", isNum(oc) ? fmt[1].format(oc) : "—"); t("buiten-u", isNum(oc) ? "°C" : "");
 }
 
 // ---------- rendering ----------
 export const setV = (key, html) => $$(`[data-v="${key}"]`).forEach((el) => { el.innerHTML = html; });
-// Small icon per plug, picked from its name or label; a plug when nothing matches.
-const PLUG_ICONS = [
-  [/\b(tv|televisie|television)\b/i, '<rect x="2.5" y="5" width="19" height="12.5" rx="2"/><path d="M8 21h8M12 17.5V21"/>'],
-  [/router|wifi|modem|access ?point/i, '<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M9 16a4.5 4.5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1.2"/>'],
-  [/server|\bnas\b/i, '<rect x="3.5" y="3.5" width="17" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="17" height="7" rx="1.5"/><path d="M7.5 7h.01M7.5 17h.01"/>'],
-  [/airco|\bac\b|klima|warmtepomp|heat ?pump|fan|ventilat/i, '<path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M9.5 4l2.5 2.5L14.5 4M9.5 20l2.5-2.5 2.5 2.5"/>'],
-  [/bureau|desk|\bpc\b|computer|laptop/i, '<rect x="4.5" y="5" width="15" height="10.5" rx="1.5"/><path d="M2 19h20"/>'],
-];
-const PLUG_DEFAULT = '<path d="M9 2.5v5M15 2.5v5M6.5 7.5h11v3.5a5.5 5.5 0 0 1-11 0zM12 16.5v5"/>';
-function plugIcon(name) {
-  const text = `${name} ${plugLabel(name)}`;
-  const hit = PLUG_ICONS.find(([re]) => re.test(text));
-  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${hit ? hit[1] : PLUG_DEFAULT}</svg>`;
-}
 export const plugLabel = (name) => state.config.plugLabels[name] || (name ? name[0].toUpperCase() + name.slice(1) : "?");
 export const secondsBetween = (later, earlier) => (later && earlier ? (new Date(later) - new Date(earlier)) / 1000 : null);
 
@@ -176,7 +155,7 @@ function liveAge() {
 // "Goed moment": the battery is (nearly) full and power still goes to the grid, so a machine or the
 // car started now runs on own solar. From 2027 a kWh used at home saves about 12x what it earns
 // exported. Live readings only; the thresholds keep it from flickering on a passing cloud edge.
-export const HINT_SOC = 95, HINT_EXPORT_W = 500;
+const HINT_SOC = 95, HINT_EXPORT_W = 500;
 function renderHint(d) {
   const el = $("[data-hint]");
   if (!el) return;
@@ -192,16 +171,11 @@ export function renderLive() {
   renderHint(d);
   $$("[data-flow] > svg").forEach((svg) => renderFlow(svg, d, today));
 
-  const plugs = $("#plugs");
-  const list = d?.plugs || [];
-  plugs.innerHTML = list.length
-    ? list.map((p) => `<button type="button" data-sheet="plug:${esc(p.name)}">${plugIcon(p.name)}<span>${esc(plugLabel(p.name))}</span><b>${plain(power(p.w))}</b></button>`).join("")
-    : '<p class="empty">Geen stekker meldde zich in de laatste 15 minuten.</p>';
-  const sum = list.reduce((a, p) => a + (isNum(p.w) ? p.w : 0), 0);
-  $("#plugs-sum").textContent = list.length ? `live · samen ${plain(power(sum))}` : "live";
+  const list = (d?.plugs || []).filter((p) => isNum(p.w));
+  setV("plugs-sum", list.length ? power(list.reduce((a, p) => a + p.w, 0)) : "—");
 
-  // battery card
-  const soc = d?.soc;
+  // Batterij: how full, how warm, and what it does now in one sentence
+  const soc = d?.soc, cw = d?.battery_cells_w;
   $$("[data-bar]").forEach((bar) => {
     bar.style.width = isNum(soc) ? `${Math.max(0, Math.min(100, soc))}%` : "0";
     bar.style.background = `var(${socColor(soc)})`;
@@ -209,12 +183,11 @@ export function renderLive() {
   $$("[data-lim]").forEach((lim) => {
     if (isNum(soc) && isNum(d?.discharge_limit_soc)) { lim.style.display = "block"; lim.style.left = `${d.discharge_limit_soc}%`; } else lim.style.display = "none";
   });
-  const cw = d?.battery_cells_w;
-  setV("bat-w", isNum(cw) ? power(Math.abs(cw)) : "—");
-  setV("bat-state", !isNum(cw) ? "" : Math.abs(cw) <= 10 ? "rust" : cw > 0 ? "ontlaadt" : "laadt");
+  setV("soc", isNum(soc) ? unit(fmt[0].format(soc), "%") : "—");
   setV("bat-temp", d && isNum(d.battery_temp_c) ? unit(fmt[0].format(d.battery_temp_c), "°C") : "—");
-  setV("soc", isNum(soc) ? `${fmt[0].format(soc)}%` : "—");
-  setV("beschikbaar", kwh(d?.available_kwh));
+  const doing = !isNum(cw) ? "" : Math.abs(cw) <= 10 ? "Staat nu stil." : `${cw > 0 ? "Ontlaadt" : "Laadt"} nu met ${plain(power(Math.abs(cw)))}.`;
+  setV("bat-line", !d?.battery_time && !isNum(soc) ? "Geen meting in de laatste 5 minuten."
+    : `${isNum(d?.available_kwh) ? `Nog <b>${plain(kwh(d.available_kwh))}</b> beschikbaar. ` : ""}${doing}`);
   renderFreshness();
   renderStatus();
   renderWallFoot();
@@ -222,18 +195,15 @@ export function renderLive() {
 
 export function renderToday() {
   const t = todayData() || null;
-  const s = todaySavings() || null;
   const note = $('[data-note="today"]');
   if (note) note.hidden = !!(t && isNum(t.consumption_kwh));
+  setV("benut", pct(t?.self_consumption));
+  setV("rekening", eur(t?.net_eur));
+  // the wall view's own figures
   setV("opgewekt", t && isNum(t.generated_kwh)
     ? `${num(t.generated_kwh)}<small>kWh${isNum(t.self_consumption) ? ` · ${fmt[0].format(t.self_consumption * 100)} %` : ""}</small>` : "—");
   setV("verbruik", kwh(t?.consumption_kwh));
   setV("zelfvoorzienend", pct(t?.self_sufficiency));
-  setV("net", t && isNum(t.import_kwh) ? `${num(t.import_kwh)}<small>· ${num(t.export_kwh)} kWh</small>` : "—");
-  setV("rekening", eur(t?.net_eur));
-  setV("rekening-sub", t && isNum(t.net_eur) ? `stroom ${num((t.import_eur ?? 0) - (t.export_eur ?? 0) + (t.feedin_cost_eur ?? 0), 2)} · gas ${num(t.gas_eur, 2)} · vast ${num(t.fixed_eur, 2)}` : "geen gegevens vandaag");
-  setV("bespaard", s && isNum(s.savings_eur) ? `≈ ${eur(s.savings_eur)}` : "—");
-  setV("geladen", t && isNum(t.battery_charged_kwh) ? `${num(t.battery_charged_kwh)}<small>· ${num(t.battery_discharged_kwh)} kWh</small>` : "—");
   $$("[data-flow] > svg").forEach((svg) => renderFlow(svg, state.live?.data, t));
   renderForecast();
   if (state.battery) renderBattery();
@@ -253,34 +223,22 @@ function forecastAge() {
 }
 
 function renderForecast() {
-  const f = state.today?.forecast || null;
-  const t = todayData() || null;
-  const label = $("#fc-label");
-  const age = forecastAge();
-  const stale = !isNum(age) || age > (state.config.staleAfter?.forecast ?? 10800);
-  label.textContent = !f?.fetched_at ? "— · nog geen verwachting opgehaald"
-    : stale ? `verouderd · opgehaald ${hm(f.fetched_at)}` : `Open-Meteo · ${hm(f.fetched_at)}`;
-  label.classList.toggle("stale", stale);
-  setV("fc-rest", approx(f?.rest_today_kwh));
-  setV("fc-rest-sub", f && isNum(f.today_kwh)
-    ? `hele dag ≈ ${num(f.today_kwh)}${t && isNum(t.generated_kwh) ? ` · opgewekt ${num(t.generated_kwh)} kWh` : " kWh"}` : "");
+  const f = state.today?.forecast;
   setV("fc-morgen", f && f.tomorrow_hours >= 24 ? approx(f.tomorrow_kwh) : "—");
-  setV("fc-morgen-sub", f && f.tomorrow_hours >= 24 ? weekday(1) : "nog geen verwachting voor morgen");
 }
 
+// Old numbers: no reading, none lately, or the ones kept from the last visit.
+const isStale = () => !state.live?.data?.flow_time || liveAge() > Math.max(30, state.config.liveInterval * 4) || state.live?.ok === false || state.cached;
+const staleText = () => { const d = state.live?.data; return d?.flow_time ? `Verouderd, laatste meting ${hm(d.flow_time)}` : "Geen meting in de laatste 5 minuten"; };
+let wasStale = null;
 export function renderFreshness() {
-  const label = $("#live-label"), bat = $("#bat-label");
+  const label = $("#live-label");
   const d = state.live?.data;
-  const age = liveAge();
-  const stale = !d?.flow_time || age > Math.max(30, state.config.liveInterval * 4) || state.live?.ok === false || state.cached;
-  if (!d?.flow_time) {
-    label.textContent = "— · geen meting in de laatste 5 minuten";
-  } else if (stale) {
-    label.textContent = `verouderd · laatste meting ${hm(d.flow_time)}`;
-  } else {
-    label.textContent = `live · ${clock(d.flow_time)}`;
-  }
-  label.classList.toggle("stale", stale);
+  const stale = isStale();
+  if (stale !== wasStale) { wasStale = stale; renderStatus(); } // the dot in the header is on every screen
+  // live is the normal case and says nothing; only old numbers get a line
+  label.hidden = !stale || !state.live;
+  label.textContent = staleText();
   // The wall view: from across the room, old numbers must not look live (audit #32). Dimmed, the
   // lines stand still, and "verouderd · 17:03" under the clock.
   if (wallMode) {
@@ -289,9 +247,6 @@ export function renderFreshness() {
     ws.hidden = !stale;
     ws.textContent = !stale ? "" : d?.flow_time ? `verouderd · ${hm(d.flow_time)}` : "geen meting";
   }
-  const batStale = !d?.battery_time;
-  bat.textContent = batStale ? "— · geen meting in de laatste 5 minuten" : stale ? `verouderd · ${hm(d.battery_time)}` : "live";
-  bat.classList.toggle("stale", batStale || stale);
 }
 
 // ---------- status ----------
@@ -320,6 +275,7 @@ export function warnings() {
   if (state.auth === "login") out.push({ level: "bad", text: "Je bent uitgelogd. Laad de pagina opnieuw om in te loggen." });
   if (state.live?.ok === false || state.today?.ok === false) out.push({ level: "bad", text: "De app kan de database nu niet lezen; je ziet de laatste waarden." });
   if (state.auth === "offline") out.push({ level: "warn", text: "Geen verbinding met de server; je ziet de laatste waarden." });
+  if (!out.length && state.live && !state.cached && isStale()) out.push({ level: "warn", text: `${staleText()}.` });
   for (const s of sources()) if (!s.ok) out.push({ level: "warn", text: `${s.name}: ${s.text}.` });
   const d = state.live?.data;
   if (d && isNum(d.grid_w) && isNum(d.battery_cells_w) && d.grid_w > 50 && d.battery_cells_w < -50 && !(d.socket_in_w > 50)) { // charging from the socket on purpose is no CT-meter problem
@@ -327,7 +283,7 @@ export function warnings() {
   }
   const s = state.live?.strings;
   for (const [k, name] of STRINGS) {
-    if (s?.[`${k}_stuck`] && !state.cached) out.push({ level: "warn", text: `Zonnepanelen ${name.toLowerCase()}: de string hangt op lage spanning (${num(s[`${k}_v`], 0)} V bij ${num(s[`${k}_a`], 2)} A) en levert minder dan hij kan. Tik op de zon voor de details.` });
+    if (s?.[`${k}_stuck`] && !state.cached) out.push({ level: "warn", text: `Zonnepanelen ${name.toLowerCase()}: de string hangt op lage spanning (${num(s[`${k}_v`], 0)} V bij ${num(s[`${k}_a`], 2)} A) en levert minder dan hij kan. Tik op Thuis op de zon voor de details.` });
   }
   return out;
 }
@@ -336,15 +292,15 @@ export function renderStatus() {
   const pill = $("#status-pill");
   const w = warnings();
   const bad = w.some((x) => x.level === "bad");
-  pill.className = `pill ${!state.live ? "" : bad ? "bad" : w.length ? "warn" : "ok"}`;
-  $("span", pill).textContent = !state.live ? "Laden…" : bad ? "Storing" : w.length ? `${w.length} ${w.length === 1 ? "melding" : "meldingen"}` : "Alles werkt";
+  const loading = !state.live || (state.cached && !w.length); // only the last visit's numbers so far
+  pill.className = `pill ${loading ? "" : bad ? "bad" : w.length ? "warn" : "ok"}`;
+  $("span", pill).textContent = loading ? "Laden…" : bad ? "Storing" : w.length ? `${w.length} ${w.length === 1 ? "melding" : "meldingen"}` : "Alles werkt";
   const banner = $("#banner");
   if (state.auth === "login") {
     banner.hidden = false;
     banner.innerHTML = 'Je bent uitgelogd.<button type="button" id="relogin">Opnieuw inloggen</button>';
     $("#relogin").onclick = () => location.reload();
   } else banner.hidden = true;
-  if (!$("#scr-meer").hidden) renderMeerStatus();
 }
 
 export function renderWallFoot() {
