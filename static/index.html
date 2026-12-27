@@ -113,6 +113,11 @@
       <p class="big" data-v="h-val">—</p>
       <p class="cmp" data-v="h-cmp"></p>
       <div class="chart" data-hchart></div>
+      <div class="legend places" id="hist-places" role="group" aria-label="Waar de auto geladen werd" hidden>
+        <button type="button" data-hplace="home" aria-pressed="true" style="--c:var(--huis)"><i class="sq"></i>thuis</button>
+        <button type="button" data-hplace="work" aria-pressed="true" style="--c:var(--deel)"><i class="sq"></i>werk</button>
+        <button type="button" data-hplace="public" aria-pressed="true" style="--c:var(--accent)"><i class="sq"></i>onderweg</button>
+      </div>
       <p class="legend" data-v="h-legend"></p>
       <button type="button" class="row n" data-sheet="hopgewekt" id="hist-more"><span class="l" data-v="h-more"></span><svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6"/></svg></button>
     </section>

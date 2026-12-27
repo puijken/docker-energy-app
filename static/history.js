@@ -12,8 +12,9 @@ export const MONTHS = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "
 const DAYS = ["ma", "di", "wo", "do", "vr", "za", "zo"];
 // what: "home" or "plugs"; measure and plug: the row shown of each
 // picks: the rows chosen in Meer waarden, or null when one row is shown
+// places: where the car was charged, chosen in the legend of its chart (all three, or fewer)
 // vs: the year chosen in "Vergelijk met", or null for the year before the shown period
-state.hist = { what: "home", measure: "use", plug: "all", picks: null, vs: null, unit: "month", anchor: null, onToday: true, data: null, loading: false }; // onToday: the anchor follows the date (past midnight too)
+state.hist = { what: "home", measure: "use", plug: "all", picks: null, places: new Set(["home", "work", "public"]), vs: null, unit: "month", anchor: null, onToday: true, data: null, loading: false }; // onToday: the anchor follows the date (past midnight too)
 
 // Calendar date of an instant in the app's time zone, as [y, m (1-12), d].
 const isoDate = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d)); return t.toISOString().slice(0, 10); };
@@ -355,23 +356,32 @@ export const HIST_CHARTS = {
 };
 HIST_CHARTS.hopgewekt = HIST_CHARTS.cumul("generated_kwh", "var(--zon)", "kWh opgewekt");
 HIST_CHARTS.hverbruik = HIST_CHARTS.cumul("consumption_kwh", "var(--huis)", "kWh verbruikt");
-// The Auto sheet: kWh per day (per month for a year) and place, from app_history_car's buckets.
+// The car: kWh per day (per month for a year) and place, from app_history_car's buckets. Only the places
+// chosen in the legend: its colours are buttons (#hist-places), this is the line after them.
+const PLACES = [
+  { id: "home", label: "thuis", color: "var(--huis)", get: (b) => b.home_kwh }, { id: "work", label: "werk", color: "var(--deel)", get: (b) => b.work_kwh },
+  { id: "public", label: "onderweg", color: "var(--accent)", get: (b) => b.public_kwh }];
+const carPlaces = () => PLACES.filter((p) => state.hist.places.has(p.id));
 function carChart(h) {
   const c = h?.car;
   if (!c || h.bucket === "hour" || !c.buckets) return null;
   return {
-    legend: `${sq("var(--huis)", "thuis")}${sq("var(--deel)", "werk")}${sq("var(--accent)", "onderweg")}<span>kWh, op de dag waarop de laadbeurt begon</span>`,
-    svg: (w) => periodChart(h, { rows: c.buckets, fmt: (x) => `${fmt[1].format(x)} kWh`, bars: [
-      { label: "thuis", color: "var(--huis)", get: (b) => b.home_kwh }, { label: "werk", color: "var(--deel)", get: (b) => b.work_kwh },
-      { label: "onderweg", color: "var(--accent)", get: (b) => b.public_kwh }] }, w),
+    legend: "<span>kWh, op de dag waarop de laadbeurt begon</span>",
+    svg: (w) => periodChart(h, { rows: c.buckets, fmt: (x) => `${fmt[1].format(x)} kWh`, bars: carPlaces() }, w),
   };
 }
+// kWh of the chosen places in one bucket, and in a list of totals per place
+const carKwh = (b) => { const v = carPlaces().map((p) => p.get(b)).filter(isNum); return v.length ? v.reduce((x, y) => x + y, 0) : null; };
+const carSum = (list) => (list || []).filter((p) => state.hist.places.has(p.kind)).reduce((a, p) => a + (p.kwh ?? 0), 0);
+// Home sessions arrive in batches: are the ones of this period (partly) missing from what is shown?
+const carLate = (c) => state.hist.places.has("home") && carHome(c) !== "ok";
 // A sheet's chart number i, drawn by sheets.js once the sheet is open.
 export const histChartBlock = (c, i) => `${c.heading ? `<h3 class="sub">${c.heading}</h3>` : ""}<div class="chart" data-hschart="${i}"></div><p class="legend">${c.legend}</p>`;
 
 // ---------- the screen ----------
 // Everything the chart can show, in the order of the rows. total and get read a totals object; f formats
 // it; sheet is its pop-up; chart(h, width) its picture, legend the line under it.
+// title: the name above the chart, when the row's says more.
 // In Meer waarden: rows and get(h) its values per slot (default: buckets[key]), cc its colour there when its own
 // is another row's too, ring open dots (colours that a colour-blind eye mixes up), daily: no figures per hour.
 // fine: small amounts (a plug) with two decimals
@@ -381,7 +391,6 @@ const perBucket = (key, color) => ({
   legend: (h) => `${sq(color, "deze periode")}${h.ly_buckets.some((b) => isNum(b[key])) ? dash(lyName(h)) : ""}`, // a day has it for sun and use only
 });
 const fromSheet = (key) => ({ svg: (h, w) => HIST_CHARTS[key](h).svg(w), legend: (h) => HIST_CHARTS[key](h).legend });
-const carNo = (b) => ![b.home_kwh, b.work_kwh, b.public_kwh].some(isNum);
 const MEASURES = [
   { id: "use", name: "Verbruik", c: "--huis", key: "consumption_kwh", u: "kWh", sheet: "hverbruik", ...perBucket("consumption_kwh", "var(--huis)") },
   { id: "sun", name: "Opgewekt", c: "--zon", key: "generated_kwh", u: "kWh", sheet: "hopgewekt", ...perBucket("generated_kwh", "var(--zon)") },
@@ -393,10 +402,10 @@ const MEASURES = [
   { id: "ben", name: "Zelf benut", c: "--deel", key: "self_consumption", u: "%", sheet: "hbenut", get: benutOf, ...fromSheet("hbenut") },
   { id: "self", name: "Zelfvoorzienend", c: "--deel", key: "self_sufficiency", u: "%", sheet: "hzelfv", get: () => selfOf, cc: "#3a5bd9", ...fromSheet("hzelfv") },
   { id: "cost", name: "Kosten", c: "--accent", key: "net_eur", u: "€", sheet: "hrekening", daily: true, ...perBucket("net_eur", "var(--accent)") },
-  { id: "car", name: "Auto geladen", more: "de auto", c: "--huis", u: "kWh", sheet: "hauto", hidden: (h) => h.unit === "day", cc: "var(--eigen)", ring: true,
-    rows: (h) => h.car?.buckets || [], get: () => (b) => (carNo(b) ? null : (b.home_kwh ?? 0) + (b.work_kwh ?? 0) + (b.public_kwh ?? 0)),
-    total: (h) => (!h.car || carNoData(h.car) ? null : (h.car.places || []).reduce((a, p) => a + (p.kwh ?? 0), 0)),
-    ly: (h) => (carLy(h.car) && carHome(h.car) === "ok" ? (h.car.ly_places || []).reduce((a, p) => a + (p.kwh ?? 0), 0) : null),
+  { id: "car", title: "Auto geladen", get name() { const l = carPlaces(); return `Auto geladen${l.length < PLACES.length ? `, ${l.map((p) => p.label).join(" en ")}` : ""}`; }, more: "de auto", c: "--huis", u: "kWh", sheet: "hauto", hidden: (h) => h.unit === "day", cc: "var(--eigen)", ring: true,
+    rows: (h) => h.car?.buckets || [], get: () => carKwh,
+    total: (h) => (!h.car || carNoData(h.car) || (carPlaces().every((p) => p.id === "home") && carHome(h.car) === "none") ? null : carSum(h.car.places)), // not in yet is not 0 kWh
+    ly: (h) => (carLy(h.car) && !carLate(h.car) ? carSum(h.car.ly_places) : null),
     svg: (h, w) => carChart(h)?.svg(w) ?? '<p class="empty">Geen gegevens in deze periode.</p>', legend: (h) => carChart(h)?.legend ?? "" },
 ];
 // ---------- Stekkers: the plugs' own rows (h.plugs: app_history_plugs, 083) ----------
@@ -453,7 +462,7 @@ function compareLine(m, h, a, b) {
   if (m.id === "imp" && isNum(T.export_kwh)) parts.push(`teruggeleverd ${amount(T.export_kwh, "kWh")}`);
   if (m.plug && isNum(a) && T.consumption_kwh > 0) parts.push(`${fmt[0].format((a / T.consumption_kwh) * 100)} % van het huis`);
   if (m.id === "bat" && h.battery) return `ontladen ${amount(h.battery.discharged_kwh, "kWh")}`;
-  if (m.id === "car" && isNum(a) && carHome(h.car) !== "ok") return `thuisladen staat erin tot ${dmyTs(h.car.last_home)}`;
+  if (m.id === "car" && h.car?.last_home && !carNoData(h.car) && carLate(h.car)) return `thuisladen staat erin tot ${dmyTs(h.car.last_home)}`;
   return parts.join(" · ");
 }
 
@@ -514,11 +523,13 @@ export function renderHistory() {
   $("#hist-cmp").textContent = picks ? "Klaar" : "Meer waarden";
   for (const el of [$("#hist-card"), $("[data-hrows]")]) el.classList.toggle("multi", !!picks);
   $("#hist-more").hidden = $("#hist-about").hidden = !!picks;
-  setV("h-name", picks ? "Meer waarden" : cur.name);
+  setV("h-name", picks ? "Meer waarden" : cur.title || cur.name); // the car's places are in its legend
   setV("h-val", show(cur, a).replace(/^([\d.,]+) (.+)$/, "$1<small>$2</small>"));
   setV("h-cmp", !picks ? compareLine(cur, h, a, b) : chosen.length < 2 ? "Kies in de lijst wat je erbij wilt zien." : "");
   setV("h-more", `Meer over ${cur.more || cur.name.toLowerCase()}`);
   $("#hist-more").dataset.sheet = $("#hist-part").dataset.part = cur.sheet; // a phone opens the details, a wide screen has them under the chart
+  $("#hist-places").hidden = !!picks || cur.id !== "car";
+  $$("[data-hplace]").forEach((b) => b.setAttribute("aria-pressed", state.hist.places.has(b.dataset.hplace)));
   const box = $("[data-hchart]"), hourCost = cur.id === "cost" && h.bucket === "hour";
   box.classList.toggle("lines", !!picks || !!cur.lines); // its label: a line per value, beside the finger (touch.js)
   box.innerHTML = picks ? compareHtml(h, chosen, box.clientWidth) : hourCost ? '<p class="empty">Kosten zijn er per dag, niet per uur.</p>' : atLeast(wide.matches ? 250 : 0, () => cur.svg(h, box.clientWidth));
@@ -601,6 +612,14 @@ document.addEventListener("click", (e) => {
   if (to) { state.hist.plug = to.dataset.hplug; state.hist.picks = null; setWhat("plugs"); return; }
   const u = e.target.closest("[data-hunit]");
   if (u) { state.hist.unit = u.dataset.hunit; state.hist.anchor = todayIso(); state.hist.onToday = true; fetchHistory(); return; }
+  const place = e.target.closest("[data-hplace]");
+  if (place) {
+    const p = state.hist.places, id = place.dataset.hplace;
+    if (!p.delete(id)) p.add(id);
+    if (!p.size) p.add(id); // one stays
+    hideTip(); renderHistory();
+    return;
+  }
   const m = e.target.closest("[data-hm]");
   if (m && state.hist.picks) {
     const p = state.hist.picks, id = m.dataset.hm, y = m.getBoundingClientRect().top;

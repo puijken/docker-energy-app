@@ -40,6 +40,7 @@ One day, week, month or year at a time (‹ › to page), against the same perio
 runs, last year is counted up to the same day. One list: house use, generated, import, gas, the battery, own use
 of the sun, self-sufficiency, the bill and the car. Tap a row and the chart shows it; "Meer over …"
 opens the details (running totals, the bill by part, gas against degree days, places the car charged).
+The legend under the car's chart is a filter: tap thuis, werk or onderweg to leave it out; the value, the change and the row follow.
 
 **Huis | Stekkers** at the top switches the same screen to the smart plugs: all together (stacked) and each on its own,
 with what they cost at the price of the day and their share of the house. A plug's pop-up and the Stekkers page link to it.

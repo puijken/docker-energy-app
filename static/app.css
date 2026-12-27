@@ -189,7 +189,7 @@ h2 { margin: 0; font: 600 var(--t-m)/1.4 var(--f-num); }
 .level.thin[hidden] { display: none; }
 .level.thin i { background: var(--eigen); }
 
-:is(.row, .tile, .seg button, .pill, .back, .tab, .hist-nav button, .hist-cmp, .fold-btn, .chart, .t27 button):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 9px; }
+:is(.row, .tile, .seg button, .pill, .back, .tab, .hist-nav button, .hist-cmp, .places button, .fold-btn, .chart, .t27 button):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 9px; }
 @media (hover: hover) { .tile:hover, :is(a, button).row:not([aria-pressed="true"]):hover { background-color: color-mix(in srgb, var(--fg) 4%, var(--card)); } }
 
 /* label left, value right; a long value wraps under itself, never under its label */
@@ -393,6 +393,13 @@ h3.sub { margin: 18px 0 0; font: 600 var(--t-m)/1.3 var(--f-num); }
 #hist-card.multi .legend { margin: 14px 0 4px; }
 .multi .dot { width: 20px; height: 20px; border-radius: 6px; background: none; border: 2px solid var(--c); }
 .multi [aria-pressed="true"] .dot { background: var(--c) url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg>') center / 100% no-repeat; }
+/* the car's legend is its filter: tap a place to leave it out or bring it back */
+.places { gap: 8px; }
+.places[hidden] { display: none; }
+.places button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 20px; color: var(--muted); }
+.places [aria-pressed="true"] { color: var(--fg); background: color-mix(in srgb, var(--c) 14%, transparent); }
+.places [aria-pressed="false"] { text-decoration: line-through; }
+.places [aria-pressed="false"] .sq { background: none; box-shadow: inset 0 0 0 2px var(--c); }
 .legend .ring { width: 10px; height: 10px; border-radius: 50%; border: 2.5px solid var(--c); display: inline-block; }
 #hist-card .row { margin: 4px 0 -14px; color: var(--accent); font-weight: 600; }
 

@@ -79,6 +79,22 @@ const run = async (part) => {
     await page.evaluate(() => document.getElementById('hist-cmp').click());
     if (await page.evaluate(() => document.getElementById('hist-card').classList.contains('multi'))) errors.push(`[${where}] did not close`);
   };
+  // The car's legend is a filter: a place left out changes the value and the row's name, and one place stays.
+  const carPlaces = async () => {
+    const tap = async (id) => { await page.evaluate((id) => document.querySelector(`[data-hplace="${id}"]`).click(), id); await sleep(60); };
+    const read = () => page.evaluate(() => ({ shown: !document.getElementById('hist-places').hidden, on: [...document.querySelectorAll('[data-hplace][aria-pressed="true"]')].map((b) => b.dataset.hplace).join(), val: document.querySelector('[data-v="h-val"]').textContent, row: document.querySelector('[data-hm="car"]').textContent, card: document.getElementById('hist-card').textContent }));
+    const all = await read();
+    if (!all.shown || all.on !== 'home,work,public') errors.push(`[${where}] the places start as "${all.on}", shown: ${all.shown}`);
+    await tap('home');
+    const some = await read();
+    if (some.on !== 'work,public' || some.val === all.val || !some.row.includes('werk en onderweg')) errors.push(`[${where}] without home: "${some.on}", ${all.val} -> ${some.val}, row "${some.row}"`);
+    await tap('public'); await tap('work');
+    const one = await read();
+    if (one.on !== 'work') errors.push(`[${where}] one place must stay, now "${one.on}"`);
+    if (/undefined|NaN/.test(some.card + one.card)) errors.push(`[${where}] a filtered chart shows undefined or NaN`);
+    await tap('home'); await tap('public');
+    if ((await read()).val !== all.val) errors.push(`[${where}] all places back, but not the same value`);
+  };
   // Vergelijk met: another year is asked for, named under the value and kept on the period before; then last year again.
   const otherYear = async (name) => {
     where = `${name} year`;
@@ -157,6 +173,7 @@ const run = async (part) => {
           where = `historie ${u} ${m}`;
           await press(`[data-hm="${m}"]`);
           await openAll('#hist-more');
+          if (m === 'car') await carPlaces();
         }
         await compare(`historie ${u}`, rows);
         await otherYear(`historie ${u}`);
