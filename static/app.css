@@ -185,7 +185,7 @@ h2 { margin: 0; font: 600 var(--t-m)/1.4 var(--f-num); }
 .level.thin i { background: var(--eigen); }
 
 :is(.row, .tile, .seg button, .pill, .back, .tab, .hist-nav button, .hist-cmp, .fold-btn, .chart, .t27 button):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 9px; }
-@media (hover: hover) { .tile:hover, .row:not([aria-pressed="true"]):hover { background-color: color-mix(in srgb, var(--fg) 4%, var(--card)); } }
+@media (hover: hover) { .tile:hover, :is(a, button).row:not([aria-pressed="true"]):hover { background-color: color-mix(in srgb, var(--fg) 4%, var(--card)); } }
 
 /* label left, value right; a long value wraps under itself, never under its label */
 .facts { margin: 14px 0 0; }

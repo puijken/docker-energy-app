@@ -592,12 +592,12 @@ function partHtml(p, id, head = true, split = false) {
   if (split && chart) return `<div class="split side"><div>${top}${body}${rest}</div><div>${chart}</div></div>`;
   return split && top + body ? `<div class="split"><div>${top}${body}</div><div>${rest}</div></div>` : top + body + chart + rest;
 }
-// A brief part: a head that opens the rest, and the chart. The head's elements stay and only their text
+// A brief part: a head that opens the rest (data-flat: only a title, its bubble opens the rest), and the chart. The head's elements stay and only their text
 // changes, so a click or the focus survives the live updates.
 function briefPart(box, key, p) {
   if (box.shownKey !== key) {
-    const inner = `<span class="l">${p.t}<small></small></span><b></b>${CHEV}`;
-    box.innerHTML = `${box.dataset.href ? `<a class="row head" href="${box.dataset.href}">${inner}</a>` : `<button type="button" class="row head" data-sheet="${esc(key)}">${inner}</button>`}<div></div>`;
+    const flat = "flat" in box.dataset, inner = `<span class="l">${p.t}<small></small></span><b></b>${flat ? "" : CHEV}`;
+    box.innerHTML = `${flat ? `<div class="row head">${inner}</div>` : box.dataset.href ? `<a class="row head" href="${box.dataset.href}">${inner}</a>` : `<button type="button" class="row head" data-sheet="${esc(key)}">${inner}</button>`}<div></div>`;
     box.shownKey = key;
   }
   for (const [el, html] of [[$(".head small", box), p.s || ""], [$(".head b", box), p.v], [box.lastElementChild, p.body || ""]]) {
