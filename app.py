@@ -269,8 +269,14 @@ class Hub:
             row = await self._query_one("SELECT app_history(%(u)s, %(a)s, %(b)s) AS h", {"u": unit, "a": anchor, "b": back})
             data = row["h"] if row else None
             if data is not None:
-                # the battery's charge level (035) and the car (039) for the same period: extras, read
-                # in their own try so a failing one leaves the rest of Historie standing
+                # the battery's charge level (035), the car (039) and the plugs (083) for the same period:
+                # extras, read in their own try so a failing one leaves the rest of Historie standing
+                try:
+                    row = await self._query_one("SELECT app_history_plugs(%(u)s, %(a)s, %(b)s) AS p", {"u": unit, "a": anchor, "b": back})
+                    data["plugs"] = row["p"] if row else None
+                except Exception as exc:
+                    log.warning("history plugs failed: %s: %s", type(exc).__name__, exc)
+                    data["plugs"] = None
                 try:
                     extra = await self._query_one("SELECT app_history_soc(%(u)s, %(a)s) AS s, app_history_car(%(u)s, %(a)s, %(b)s) AS c",
                                                   {"u": unit, "a": anchor, "b": back})

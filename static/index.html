@@ -96,9 +96,10 @@
   </main>
   <main class="page" id="scr-gezondheid" hidden><section class="card" data-part="gezondheid"></section></main>
 
-  <!-- Historie: one day, week, month or year; one chart, the row you tap decides which (app_history, 026). -->
+  <!-- Historie: one day, week, month or year; one chart, the row you tap decides which (app_history, 026; the plugs: app_history_plugs, 083). -->
   <main class="grid" id="scr-historie" hidden>
     <div class="hist-bar">
+      <div class="seg" role="group" aria-label="Waarvan"><button type="button" data-hwhat="home">Huis</button><button type="button" data-hwhat="plugs">Stekkers</button></div>
       <div class="seg" role="group" aria-label="Periode"><button type="button" data-hunit="day">Dag</button><button type="button" data-hunit="week">Week</button><button type="button" data-hunit="month">Maand</button><button type="button" data-hunit="year">Jaar</button></div>
       <div class="hist-nav">
         <button type="button" id="hist-prev" aria-label="Vorige periode"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg></button>

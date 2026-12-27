@@ -5,7 +5,7 @@
 # Building proves nothing about runtime: a Starlette, uvicorn or psycopg bump can still build and
 # then fail on the first request. This drives the real code path end to end.
 #
-# Usage: ./smoke_test.sh IMAGE   (needs docker and curl; about 20 s, plus about a minute for the browser check)
+# Usage: ./smoke_test.sh IMAGE   (needs docker and curl; about 20 s, plus about two minutes for the browser check)
 set -euo pipefail
 IMAGE="${1:?usage: smoke_test.sh IMAGE}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -73,6 +73,7 @@ check "hist day"   "/api/history?unit=day&date=2026-11-11" '"bucket":"hour"'
 check "soc month"  "/api/history?unit=month" '"ranges":[{'
 check "soc day"    "/api/history?unit=day&date=2026-11-11" '"charge_limit_soc":100'
 check "hist car"   "/api/history?unit=month" '"ly_net_eur":5.0'
+check "hist plugs" "/api/history?unit=month" '"kwh":19.65'
 check "hist 3 back" "/api/history?unit=month&date=2026-11-11&back=3" '"ly_start":"2023-11-01'
 code="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/history?unit=month&back=x")"
 [ "$code" = "400" ] || fail "history with a bad year: expected 400, got $code"

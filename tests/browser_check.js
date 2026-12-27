@@ -12,7 +12,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const errors = [];
 let sheets = 0, screens = 0, wideScreens = 0;
 
-(async () => {
+// The parts don't depend on each other: each walks its own browser, a few side by side.
+const PARTS = ['screens', 'historie day', 'historie week', 'historie month', 'historie year', 'back', '768', '1280', 'kiosk'];
+const run = async (part) => {
   const browser = await puppeteer.launch({ args: ['--no-sandbox', '--disable-gpu'] });
   const page = await browser.newPage();
   await page.setViewport({ width: 420, height: 900 });
@@ -57,11 +59,11 @@ let sheets = 0, screens = 0, wideScreens = 0;
     if (r.bad) errors.push(`[${where}] the screen shows "${r.bad}"`);
   };
   // Vergelijk: all rows on, a strip per unit whose slots line up; all but one off again, and back to one row.
-  const compare = async (name, rows) => {
+  const compare = async (name, rows, strips = 3) => {
     where = `${name} vergelijk`;
     await page.evaluate(() => document.getElementById('hist-cmp').click());
     const on = () => page.evaluate(() => [...document.querySelectorAll('[data-hm][aria-pressed="true"]')].map((b) => b.dataset.hm));
-    const toggle = async (list) => { for (const m of list) { await page.evaluate((m) => document.querySelector(`[data-hm="${m}"]`).click(), m); await sleep(60); } };
+    const toggle = async (list) => { for (const m of list) { await page.evaluate((m) => document.querySelector(`[data-hm="${CSS.escape(m)}"]`).click(), m); await sleep(60); } };
     const first = await on();
     if (first.length !== 1) errors.push(`[${where}] starts with ${first.length} rows`);
     await toggle(rows.filter((m) => m !== first[0]));
@@ -70,7 +72,7 @@ let sheets = 0, screens = 0, wideScreens = 0;
       return { slots: svgs.map((s) => s.querySelectorAll('title, [data-tip]').length), bad: document.getElementById('hist-card').textContent.match(/undefined|NaN|\[object/)?.[0] };
     });
     if ((await on()).length !== rows.length) errors.push(`[${where}] ${(await on()).length} of ${rows.length} rows chosen`);
-    if (r.slots.length < 3 || !r.slots[0] || new Set(r.slots).size !== 1) errors.push(`[${where}] slots per strip: ${r.slots}`);
+    if (r.slots.length < strips || !r.slots[0] || new Set(r.slots).size !== 1) errors.push(`[${where}] slots per strip: ${r.slots}`);
     if (r.bad) errors.push(`[${where}] the chart shows "${r.bad}"`);
     await toggle(rows);
     if ((await on()).length !== 1) errors.push(`[${where}] one row must stay chosen`);
@@ -116,22 +118,35 @@ let sheets = 0, screens = 0, wideScreens = 0;
     await step('Geld', '.tab[data-screen="geld"]', 'geld', 'geld', false);
     await step('Geld to Contracten', '#scr-geld a[href="#contracten"]', 'contracten', 'geld', true);
     await step('back to Geld', '#back', 'geld', 'geld', false);
+    // a plug's pop-up leads to its history
+    await step('Thuis', '.tab[data-screen="thuis"]', 'thuis', 'thuis', false);
+    await step('Stekkers', '#scr-thuis a[href="#stekkers"]', 'stekkers', 'thuis', true);
+    await page.evaluate(() => document.querySelector('main:not([hidden]) [data-sheet="plug:tv"]').click());
+    await sleep(300);
+    await step('a plug to Historie', '#sheet a[data-hplug]', 'historie', 'historie', false);
+    await sleep(1200);
+    const row = await page.evaluate(() => document.querySelector('[data-hm][aria-pressed="true"]')?.dataset.hm);
+    if (row !== 'p:tv') errors.push(`[${where}] Historie shows ${row}, not the plug`);
     await page.goto('about:blank');
     await page.goto(`${BASE}/#contracten`, { waitUntil: 'networkidle2', timeout: 60000 });
     await step('back from a page opened directly', '#back', 'meer', 'meer', false);
   };
 
-  await page.goto(`${BASE}/#thuis`, { waitUntil: 'networkidle2', timeout: 60000 });
-  await sleep(2500); // first live/today/money events
-  for (const s of SCREENS) {
+  const [name, only] = part.split(' ');
+  if (['screens', 'historie'].includes(name)) {
+    await page.goto(`${BASE}/#thuis`, { waitUntil: 'networkidle2', timeout: 60000 });
+    await sleep(2500); // first live/today/money events
+  }
+  for (const s of name === 'historie' ? ['historie'] : name === 'screens' ? SCREENS.filter((x) => x !== 'historie') : []) {
     where = s;
     await page.evaluate((h) => { location.hash = h; }, s);
     await sleep(1200);
     screens++;
     if (s === 'historie') {
       const units = await page.evaluate(() => [...document.querySelectorAll('[data-hunit]')].map((b) => b.dataset.hunit));
-      if (!units.length) errors.push('[historie] no [data-hunit] buttons found');
-      for (const u of units) {
+      const parts = PARTS.filter((p) => p.startsWith('historie ')).map((p) => p.split(' ')[1]);
+      if (String(units) !== String(parts)) errors.push(`[historie] the [data-hunit] buttons are ${units}, this check walks ${parts}`);
+      for (const u of units.filter((x) => x === only)) {
         where = `historie ${u}`;
         await page.evaluate((u) => document.querySelector(`[data-hunit="${u}"]`).click(), u);
         await sleep(1200);
@@ -145,6 +160,21 @@ let sheets = 0, screens = 0, wideScreens = 0;
         }
         await compare(`historie ${u}`, rows);
         await otherYear(`historie ${u}`);
+        // the plugs: the same period, their own rows, charts and sheets; and back to the house
+        where = `historie ${u} stekkers`;
+        await press('[data-hwhat="plugs"]');
+        const plugs = await page.evaluate(() => [...document.querySelectorAll('[data-hm]')].map((b) => b.dataset.hm));
+        if (plugs.length !== 3 || plugs[0] !== 'all') errors.push(`[${where}] rows: ${plugs}`);
+        for (const m of plugs) {
+          where = `historie ${u} ${m}`;
+          await press(`[data-hm="${m}"]`);
+          if (!(await page.evaluate(() => document.querySelector('[data-hchart] svg')))) errors.push(`[${where}] no chart`);
+          await openAll('#hist-more');
+        }
+        await compare(`historie ${u} stekkers`, plugs, 1);
+        where = `historie ${u} stekkers`;
+        await press('[data-hwhat="home"]');
+        if ((await page.evaluate(() => document.querySelectorAll('[data-hm]').length)) !== rows.length) errors.push(`[${where}] the rows of the house are not back`);
       }
       continue;
     }
@@ -160,9 +190,9 @@ let sheets = 0, screens = 0, wideScreens = 0;
     }
     await openAll(s === 'contracten' ? '[data-cid], [data-sheet]' : '[data-sheet]');
   }
-  await walkBack();
+  if (name === 'back') await walkBack();
   // A tablet and a computer: the parts a phone keeps behind a tap are drawn in place, and nothing sticks out.
-  for (const [w, h] of [[768, 1024], [1280, 900]]) {
+  for (const [w, h] of [[768, 1024], [1280, 900]].filter(([w]) => name === String(w))) {
     where = `${w} px`;
     await page.setViewport({ width: w, height: h });
     await page.goto('about:blank');
@@ -189,13 +219,20 @@ let sheets = 0, screens = 0, wideScreens = 0;
       if (['thuis', 'stekkers'].includes(s)) await openAll('main:not([hidden]) .head[data-sheet]');
     }
   }
-  where = 'kiosk';
-  await page.goto(`${BASE}/?kiosk#thuis`, { waitUntil: 'networkidle2', timeout: 60000 });
-  await sleep(3000);
-  screens++;
-  await openAll('[data-sheet]');
+  if (name === 'kiosk') {
+    where = 'kiosk';
+    await page.goto(`${BASE}/?kiosk#thuis`, { waitUntil: 'networkidle2', timeout: 60000 });
+    await sleep(3000);
+    screens++;
+    await openAll('[data-sheet]');
+  }
   await browser.close();
+};
 
+(async () => {
+  const todo = [...PARTS].sort((a, b) => b.startsWith('historie') - a.startsWith('historie')); // the long ones first
+  const worker = async () => { for (let p = todo.shift(); p; p = todo.shift()) await run(p); };
+  await Promise.all([worker(), worker(), worker()]);
   console.log(`browser check: ${screens} screens (incl. 4 history units and the wall view), ${wideScreens} on a tablet and a computer, ${sheets} sheets, ${errors.length} errors`);
   if (errors.length) { [...new Set(errors)].forEach((e) => console.log('  ' + e)); process.exit(1); }
 })().catch((e) => { console.log('browser check crashed: ' + e); process.exit(1); });

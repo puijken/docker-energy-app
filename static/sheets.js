@@ -11,7 +11,7 @@
 
 import { $, $$, clock, esc, eur, fmt, hm, isNum, kwh, num, pct, plain, power, state, todayData, todaySavings, TZ, unit, viaBattery, wide } from "./util.js";
 import { approx, plugLabel, sources, warnings, weekday } from "./home.js";
-import { atLeast, carHome, carLy, carNoData, HIST_CHARTS, histBatteryDays, histChartBlock, histLabel, lyName, lyWhole, periodChart } from "./history.js";
+import { atLeast, carHome, carLy, carNoData, HIST_CHARTS, histBatteryDays, histChartBlock, histLabel, lyName, lyWhole, periodChart, plugColor, plugPeriod } from "./history.js";
 import { backgroundSources, backgroundWarnings, CHEV, batteryDaysSvg, cellsChart, contractKey, contractPrices, dmy, dmyTs, eur0, fetchMoney, monthChart,
   nightChart, price, socChart, watt, yearKwh } from "./screens.js";
 import { chartBlock, dash, drawChart, dayChart, lineLg, maybeFetchDetail, maybeFetchSolar, minHeight,
@@ -174,6 +174,7 @@ const SHEETS = {
       body: names.length ? `<table class="t27 wide"><thead><tr><th></th><th>nu</th><th>vandaag</th><th>per jaar</th></tr></thead><tbody>${names.map((n) =>
         `<tr data-sheet="plug:${esc(n)}"><th scope="row"><button type="button" data-sheet="plug:${esc(n)}">${esc(plugLabel(n))}</button></th>${cells(live[n]?.w, day[n]?.today_kwh, year[n]?.per_year_eur)}</tr>`).join("")
       }<tr class="sum"><th scope="row">Samen</th>${cells(sum(live, "w"), sum(day, "today_kwh"), sum(year, "per_year_eur"))}</tr></tbody></table>` : "<p>Geen stekker meldde zich vandaag.</p>",
+      more: '<p><a href="#historie" data-hplug="all">Historie van de stekkers ›</a></p>',
       how: [
         "De stekkers zitten al in het verbruik van het huis. Een stekker die zich 15 minuten niet meldt, toont “—” bij nu.",
         "Per jaar: de laatste 30 volle dagen, doorgerekend naar 365 dagen tegen de stroomprijs van nu.",
@@ -192,7 +193,7 @@ const SHEETS = {
         ["Gewoonlijk per dag", isNum(p?.usual_kwh) ? `${num(p.usual_kwh, 2)} kWh` : "—"],
         ["Deel van het huis", share(p?.today_kwh, t?.consumption_kwh)],
       ],
-      more: '<p><a href="#stekkers">Alle stekkers ›</a></p>',
+      more: `<p><a href="#historie" data-hplug="p:${esc(name)}">Historie van ${esc(plugLabel(name))} ›</a></p><p><a href="#stekkers">Alle stekkers ›</a></p>`,
       how: ["Gewoonlijk is de mediaan van de laatste 14 dagen, per uur en tot dezelfde tijd.", l && `Laatste melding om ${hm(l.time)}; een stekker meldt zich op zijn eigen moment.`],
       link: "plugs", after: (el) => {
         const box = $('[data-dchart="plug"]', el);
@@ -395,6 +396,23 @@ const SHEETS = {
   },
 
   // ---------- Historie: the selected period against the same period in another year ----------
+  // the plugs together, and one plug (key "hplug:<name>")
+  hplugs() {
+    const h = state.hist.data, all = h?.plugs?.all, T = h?.totals, k = (x) => `${num(x, x < 100 ? 1 : 0)} kWh`;
+    const list = [...(h?.plugs?.plugs || [])].sort((a, b) => (b.kwh ?? -1) - (a.kwh ?? -1));
+    const cells = (p) => `<td>${isNum(p?.kwh) ? k(p.kwh) : "—"}</td><td>${eur(p?.eur)}</td><td>${share(p?.kwh, T?.consumption_kwh)}</td>`;
+    return { t: "Stekkers", v: isNum(all?.kwh) ? unit(num(all.kwh), "kWh") : "—", s: period(h),
+      body: list.length ? `<table class="t27 wide"><thead><tr><th></th><th>gebruikt</th><th>kosten</th><th>van het huis</th></tr></thead><tbody>${list.map((p) =>
+        `<tr data-sheet="hplug:${esc(p.name)}"><th scope="row"><button type="button" data-sheet="hplug:${esc(p.name)}">${esc(plugLabel(p.name))}</button></th>${cells(p)}</tr>`).join("")
+      }<tr class="sum"><th scope="row">Samen</th>${cells(all)}</tr></tbody></table>` : "<p>Geen gegevens over de stekkers.</p>",
+      facts: plugFacts(h, all), more: '<p><a href="#stekkers">Stekkers nu ›</a></p>', how: plugHow(h), link: histLink("plugs") };
+  },
+  hplug(name) {
+    const h = state.hist.data, p = h?.plugs?.plugs.find((q) => q.name === name), x = h?.plugs ? plugPeriod(h, name) : null;
+    return { ...histSheet(esc(plugLabel(name)), "kwh", "kWh", plugHow(h, p), [
+      ...plugFacts(h, p), ["Kosten, tegen de stroomprijs", eur(p?.eur)], ["Deel van het huis", share(p?.kwh, h?.totals?.consumption_kwh)],
+    ], x ? [HIST_CHARTS.cumul("kwh", `var(${plugColor(h, name)})`, "kWh")] : [], x), link: histLink("plugs") };
+  },
   hopgewekt() { return histSheet("Opgewekt", "generated_kwh", "kWh", ["De opbrengst per dag opgeteld: tot 13 november 2026 uit de omvormer, daarna het zonvermogen dat de batterij meldt."], [], ["hopgewekt"]); },
   hverbruik() { return histSheet("Verbruik", "consumption_kwh", "kWh", ["Per dag: afgenomen − teruggeleverd + zelf geleverd (de zon, of sinds de batterij wat die aan het huis gaf). Auto en stekkers zitten erin."], [], ["hverbruik"]); },
   hzelfv() { return histSheet("Zelfvoorzienend", "self_sufficiency", "%", ["Het deel van het verbruik dat uit eigen zon kwam, direct of via de batterij, over de hele periode."]); },
@@ -513,8 +531,20 @@ const SHEETS = {
   },
 };
 
+const longDay = (iso) => new Date(iso).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric", timeZone: TZ });
+const plugFacts = (h, p) => (h?.unit === "day" ? [] : [
+  ["Gemiddeld per dag", isNum(p?.per_day_kwh) ? `${num(p.per_day_kwh, 2)} kWh` : "—"],
+  ["Hoogste dag", isNum(p?.max_kwh) ? `${num(p.max_kwh, 1)} kWh, ${new Date(p.max_day).toLocaleDateString("nl-NL", { day: "numeric", month: "short", timeZone: TZ })}` : "—"],
+]);
+const plugHow = (h, p) => [
+  "Gemeten door de teller in de stekker zelf. De stekkers zitten al in het verbruik van het huis.",
+  "Kosten: de kWh van elke dag maal de stroomprijs van die dag, alsof alles van het net kwam.",
+  h?.plugs?.first && `Gemeten sinds ${longDay(p?.first || h.plugs.first)}, per uur sinds ${longDay(h.plugs.first_hour)}.`,
+];
+
 // How the figures per hour are made, for a day in Historie.
 const NOTES = {
+  kwh: () => "Per uur: de stand van de teller aan het begin van het volgende uur − die aan het begin van dit uur. De teller telt per 0,01 kWh.",
   self_sufficiency: (h) => HIST_CHARTS.hzelfv(h).note, self_consumption: (h) => HIST_CHARTS.hbenut(h).note,
   import_kwh: (h) => HIST_CHARTS.hnet(h).note, gas_m3: (h) => HIST_CHARTS.hgas(h).note,
 };
@@ -532,14 +562,14 @@ function exportByHour(ef) {
 const drawCharts = (list) => (el) => list.forEach((c, i) => { const box = $(`[data-hschart="${i}"]`, el); if (box) box.innerHTML = atLeast(box.closest(".side") ? 230 : 0, () => c.svg(box.clientWidth)); });
 
 // A Historie total: the selected period, its chart, and the same period last year.
-// facts: extra rows; charts: HIST_CHARTS keys (the screen itself already shows the subject per day)
-function histSheet(title, key, u, how, facts = [], charts = []) {
-  const h = state.hist.data, a = h?.totals?.[key], b = h?.ly_totals?.[key], pc = u === "%";
-  const f = (x) => (!isNum(x) ? "—" : pc ? `${fmt[0].format(x * 100)} %` : u === "€" ? eur(x) : `${fmt[1].format(x)} ${u}`);
+// facts: extra rows; charts: HIST_CHARTS keys or makers (the screen itself already shows the subject per day); h: a plug's period
+function histSheet(title, key, u, how, facts = [], charts = [], h = state.hist.data) {
+  const small = (x) => (h?.fine && Math.abs(x) < 10 ? 2 : 1), a = h?.totals?.[key], b = h?.ly_totals?.[key], pc = u === "%";
+  const f = (x) => (!isNum(x) ? "—" : pc ? `${fmt[0].format(x * 100)} %` : u === "€" ? eur(x) : `${fmt[small(x)].format(x)} ${u}`);
   const delta = !isNum(a) || !isNum(b) ? "" : !lyWhole(h, key) ? ", niet compleet" : pc ? `, ${signed((a - b) * 100, " pt")}` : b > 0 ? `, ${signed((a / b - 1) * 100, " %")}` : "";
-  const list = charts.map((k) => h && HIST_CHARTS[k]?.(h)).filter(Boolean), note = h && NOTES[key]?.(h);
+  const list = charts.map((k) => h && (typeof k === "function" ? k : HIST_CHARTS[k])?.(h)).filter(Boolean), note = h && NOTES[key]?.(h);
   const day = (iso, back = 0) => new Date(new Date(iso).getTime() - back).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric", timeZone: TZ });
-  return { t: title, v: pc ? pct(a) : u === "€" ? eur(a) : isNum(a) ? unit(fmt[1].format(a), u) : "—", s: period(h),
+  return { t: title, v: pc ? pct(a) : u === "€" ? eur(a) : isNum(a) ? unit(fmt[small(a)].format(a), u) : "—", s: period(h),
     body: list.map((c, i) => histChartBlock(c, i)).join(""),
     facts: [[lyName(h), `${f(b)}${delta}`], ...facts],
     how: [...how, h && `${lyName(h)}: ${day(h.ly_start)} – ${day(h.ly_compare_end, 3600000)}.`,

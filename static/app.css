@@ -9,6 +9,9 @@
   --eigen: #199e70; --terug: #b3a68f; --ref: #9ca3af;
   --oost: #a67c00; /* the East string; West is --zon */
   --bat-text: #8f3d8b; --bat-uit: #d6a3d4; /* the battery as text; discharging in its charts */
+  /* the plugs in Historie, in the order they were first seen (history.js plugColor): any two stay apart,
+     for a colour-blind eye too, so check all pairs when one changes; a sixth plug and up is grey */
+  --p1: #044cb6; --p2: #893a0e; --p3: #008d65; --p4: #d89b07; --p5: #e579dd;
   --t-s: 13px; --t-m: 16px; --t-l: 22px; --t-xl: 40px;
   --ok: #199e70; --warn: #b77d00; --bad: #d04848;
   /* the same three as small text (pills, "verouderd", string warnings): >= 4.5:1 on the card, the page
@@ -22,6 +25,7 @@
   :root:not([data-theme="light"]) {
     --bg: #0c0e12; --card: #171a20; --fg: #eceef2; --muted: #969dab; --line: #262a33; --accent: #8ea2ff;
     --terug: #d8cfc0; --warn: #e0a326; --gas: #ec8b45; --bat-text: #d58bd2; --bat-uit: #dcaeda;
+    --p1: #3f82f0; --p2: #b4481e; --p3: #00aa95; --p4: #af8e2a; --p5: #8e48bb;
     --ok-text: #199e70; --warn-text: #e0a326; --bad-text: #e86a6a;
     color-scheme: dark;
   }
@@ -29,6 +33,7 @@
 :root[data-theme="dark"] {
   --bg: #0c0e12; --card: #171a20; --fg: #eceef2; --muted: #969dab; --line: #262a33; --accent: #8ea2ff;
   --terug: #d8cfc0; --warn: #e0a326; --gas: #ec8b45; --bat-text: #d58bd2; --bat-uit: #dcaeda;
+  --p1: #3f82f0; --p2: #b4481e; --p3: #00aa95; --p4: #af8e2a; --p5: #8e48bb;
   --ok-text: #199e70; --warn-text: #e0a326; --bad-text: #e86a6a;
   color-scheme: dark;
 }
@@ -203,6 +208,7 @@ h2 { margin: 0; font: 600 var(--t-m)/1.4 var(--f-num); }
 /* "Hoe berekend" and other folded parts: open or closed is kept by sheets.js through a redraw */
 .fold { border-top: 1px solid var(--line); }
 .facts + .fold { margin-top: 0; }
+p + .fold { margin-top: 12px; }
 .fold-btn { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 48px; color: var(--accent); font-weight: 600; }
 .fold-btn::after { content: "+"; font: 400 var(--t-l)/1 var(--f-num); }
 .fold-btn[aria-expanded="true"]::after { content: "–"; }
@@ -365,12 +371,14 @@ h3.sub { margin: 18px 0 0; font: 600 var(--t-m)/1.3 var(--f-num); }
 .sline.bad { border-left: 3px solid var(--bad); padding-left: 8px; }
 
 /* Historie */
-.hist-bar { grid-column: 1 / -1; display: grid; gap: 0 24px; }
+.hist-bar { grid-column: 1 / -1; display: grid; gap: 8px 24px; }
 .hist-nav { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
 .hist-nav b { font: 600 var(--t-m)/1.3 var(--f-num); text-align: center; }
 .hist-nav button { width: 44px; height: 44px; display: grid; place-items: center; color: var(--accent); }
 .hist-nav button:disabled { color: var(--muted); opacity: .35; cursor: default; }
-@media (min-width: 700px) { .hist-bar { grid-template-columns: repeat(2, minmax(0, 380px)); justify-content: space-between; align-items: center; } }
+@media (min-width: 700px) {
+  .hist-bar { grid-template-columns: minmax(0, .85fr) minmax(0, 1.35fr) minmax(0, 1.6fr); column-gap: 16px; align-items: center; }
+}
 /* the year the percentages and the grey line are about; the select covers its whole row */
 .hist-vs { position: relative; color: var(--muted); }
 .hist-vs select { position: absolute; inset: 0; width: 100%; padding: 0 24px 0 0; border: 0; border-radius: 9px; background: none; appearance: none; color: var(--accent); font: 600 var(--t-m)/1.4 var(--f-num); text-align: right; text-align-last: right; cursor: pointer; }

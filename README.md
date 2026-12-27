@@ -37,9 +37,12 @@ the losses, and the efficiency per power band) and **Gezondheid** (state of heal
 ### Historie
 
 One day, week, month or year at a time (‹ › to page), against the same period last year; while a period still
-runs, last year is counted up to the same day. One list: generated, own use of the sun, house use, import,
-self-sufficiency, gas, the bill, the battery and the car. Tap a row and the chart shows it; "Meer over …"
+runs, last year is counted up to the same day. One list: house use, generated, import, gas, the battery, own use
+of the sun, self-sufficiency, the bill and the car. Tap a row and the chart shows it; "Meer over …"
 opens the details (running totals, the bill by part, gas against degree days, places the car charged).
+
+**Huis | Stekkers** at the top switches the same screen to the smart plugs: all together (stacked) and each on its own,
+with what they cost at the price of the day and their share of the house. A plug's pop-up and the Stekkers page link to it.
 
 ### Geld
 
@@ -125,6 +128,7 @@ while that screen is open.
 | `app_solar()` | function → JSON | the Zon sheet: today per hour and in total per string (`east_wh`, `west_wh`, forecasts `*_fc_wh`, minutes at low voltage `*_low_min`), the forecast up to now (`*_fc_sofar_kwh`), first and last low-voltage reading |
 | `app_today_detail()` | function → JSON | the other Thuis sheets: `hours[]` (`house_kwh`, `y_house_kwh` yesterday's same hour, `import_kwh`, `export_kwh`, `gas_m3`), `outdoor[]`, `plugs[]` (`today_kwh`, `usual_kwh`, `usual_sofar_kwh`, `w[]` per hour, `uw[]` the usual power per hour), `night` (mean use 01:00–05:00, `car`) |
 | `app_history_car(unit, date)` | function → JSON | Historie's Auto card for the same period: `places[]`/`ly_places[]` per place, `net_eur`/`ly_net_eur`, `buckets[]` (kWh per day or month and place), `last_home`, `last_session`, `first`, `reading_day`. `/api/history` returns it as `car` |
+| `app_history_plugs(unit, date, years back)` | function → JSON | the smart plugs for the same period: `plugs[]` (`name`, `first` day seen, `kwh`, `eur`, `per_day_kwh`, `max_kwh`, `max_day`, `ly_kwh`), oldest first because their colours follow that order; `all` (the same, together), `first`, `first_hour`, `buckets[]`/`ly_buckets[]` (`t`, `kwh` per plug). `/api/history` returns it as `plugs`; when it fails the rest of Historie works |
 | `app_forecast` | zero or one | solar forecast: `fetched_at`, `today_kwh`, `rest_today_kwh` (now → midnight), `tomorrow_kwh`, `tomorrow_hours` (24 when tomorrow is complete). Optional: when it is missing or fails, the rest of the screen works and the card shows “—” |
 
 `tests/fixture.sql` has stand-ins with exactly the columns the app reads. The real definitions belong

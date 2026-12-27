@@ -249,6 +249,33 @@ FROM p, smoke_mode m;
 $f$;
 GRANT EXECUTE ON FUNCTION app_history_car(text, date, integer) TO energy_app;
 
+-- Historie's plugs: the JSON shape of the real app_history_plugs(), made-up numbers: two plugs, one of
+-- them not measured in the other year; a day has hours only in the last 200 days.
+CREATE FUNCTION app_history_plugs(p_unit text, p_anchor date, p_years_back integer DEFAULT 1) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER AS $f$
+WITH p AS (
+    SELECT s, s + CASE p_unit WHEN 'day' THEN interval '1 day' WHEN 'week' THEN interval '1 week' WHEN 'month' THEN interval '1 month' ELSE interval '1 year' END AS e,
+           s - p_years_back * CASE p_unit WHEN 'week' THEN interval '52 weeks' ELSE interval '1 year' END AS ls,
+           CASE p_unit WHEN 'year' THEN interval '1 month' WHEN 'day' THEN interval '1 hour' ELSE interval '1 day' END AS step
+    FROM (SELECT date_trunc(p_unit, p_anchor::timestamptz) AS s) x
+)
+SELECT CASE WHEN m.empty THEN '{"plugs": [], "all": {}, "first": null, "first_hour": null, "buckets": [], "ly_buckets": []}'::jsonb
+ELSE jsonb_build_object(
+    'plugs', jsonb_build_array(
+        jsonb_build_object('name', 'router', 'first', '2021-01-01'::timestamptz, 'kwh', 12.4, 'eur', 3.1, 'per_day_kwh', 1.0, 'max_kwh', 1.2, 'max_day', p.s, 'ly_kwh', 10.0),
+        jsonb_build_object('name', 'tv', 'first', now() - interval '300 days', 'kwh', 7.25, 'eur', 1.8, 'per_day_kwh', 0.6, 'max_kwh', 2.5, 'max_day', p.s, 'ly_kwh', NULL)),
+    'all', jsonb_build_object('kwh', 19.65, 'eur', 4.9, 'per_day_kwh', 1.6, 'max_kwh', 3.7, 'max_day', p.s, 'ly_kwh', 10.0),
+    'first', '2021-01-01'::timestamptz, 'first_hour', now() - interval '200 days',
+    'buckets', CASE WHEN p_unit = 'day' AND p.s < now() - interval '200 days' THEN '[]'::jsonb ELSE
+        (SELECT coalesce(jsonb_agg(jsonb_build_object('t', t, 'kwh', jsonb_build_object('router', 1.0, 'tv', 0.6)) ORDER BY t), '[]'::jsonb)
+         FROM generate_series(p.s, greatest(p.s, least(p.e, now()) - interval '1 hour'), p.step) AS t) END,
+    'ly_buckets', CASE WHEN p_unit = 'day' THEN '[]'::jsonb ELSE
+        (SELECT jsonb_agg(jsonb_build_object('t', t, 'kwh', jsonb_build_object('router', 0.9)) ORDER BY t)
+         FROM generate_series(p.ls, p.ls + (p.e - p.s) - interval '1 hour', p.step) AS t) END)
+END
+FROM p, smoke_mode m;
+$f$;
+GRANT EXECUTE ON FUNCTION app_history_plugs(text, date, integer) TO energy_app;
+
 -- Thuis sheets: today per hour, made-up: 0.4 kWh an hour at night, 1.2 in the evening, yesterday
 -- 10 % lower; import except 11:00-15:00 (export); gas in the morning and evening; two plugs.
 CREATE FUNCTION app_today_detail() RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER AS $f$
